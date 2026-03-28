@@ -1,0 +1,43 @@
+BasedOnStyle: LLVM
+IndentWidth: 4
+ContinuationIndentWidth: 4
+ColumnLimit: 80
+
+SortIncludes: true
+IncludeBlocks: Regroup
+
+AllowShortIfStatementsOnASingleLine: false
+AllowShortLoopsOnASingleLine: false
+AllowShortFunctionsOnASingleLine: Empty
+AllowShortBlocksOnASingleLine: Never
+
+BinPackParameters: false
+BinPackArguments: false
+AllowAllParametersOfDeclarationOnNextLine: true
+
+AlignConsecutiveMacros: true
+AlignConsecutiveAssignments: true
+
+PointerAlignment: Left
+IndentCaseBlocks: true
+
+BreakBeforeBraces: Attach
+BraceWrapping:
+  AfterControlStatement: false
+  AfterFunction: false
+  AfterStruct: false
+  BeforeElse: false
+  BeforeCatch: false
+
+UseTab: Never
+
+SpaceBeforeParens: ControlStatements
+SpacesInParentheses: false
+SpacesInSquareBrackets: false
+SpaceInEmptyParentheses: false
+SpaceAfterCStyleCast: true
+SpaceAroundPointerQualifiers: Default
+
+AlignOperands: true
+AlignTrailingComments: true
+AlignEscapedNewlines: Left

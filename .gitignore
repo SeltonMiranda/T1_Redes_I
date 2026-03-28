@@ -1,0 +1,5 @@
+main
+build
+*.o
+*.gch
+.vscode
