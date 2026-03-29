@@ -1,5 +1,6 @@
 main
 build
+bin
 *.o
 *.gch
 .vscode

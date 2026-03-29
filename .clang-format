@@ -1,11 +1,11 @@
-BasedOnStyle: LLVM
 IndentWidth: 4
-ContinuationIndentWidth: 4
+ContinuationIndentWidth: 8
 ColumnLimit: 80
 
 SortIncludes: true
-IncludeBlocks: Regroup
+IncludeBlocks: Preserve
 
+BreakAfterReturnType: All
 AllowShortIfStatementsOnASingleLine: false
 AllowShortLoopsOnASingleLine: false
 AllowShortFunctionsOnASingleLine: Empty
@@ -17,6 +17,14 @@ AllowAllParametersOfDeclarationOnNextLine: true
 
 AlignConsecutiveMacros: true
 AlignConsecutiveAssignments: true
+AlignConsecutiveDeclarations: Consecutive
+
+AllowShortCaseLabelsOnASingleLine: true
+AlignConsecutiveShortCaseStatements:
+  Enabled: true
+  AcrossEmptyLines: true
+  AcrossComments: true
+  AlignCaseColons: false
 
 PointerAlignment: Left
 IndentCaseBlocks: true
@@ -30,7 +38,6 @@ BraceWrapping:
   BeforeCatch: false
 
 UseTab: Never
-
 SpaceBeforeParens: ControlStatements
 SpacesInParentheses: false
 SpacesInSquareBrackets: false
@@ -38,6 +45,12 @@ SpaceInEmptyParentheses: false
 SpaceAfterCStyleCast: true
 SpaceAroundPointerQualifiers: Default
 
+SpaceBeforeAssignmentOperators: true
+
+
 AlignOperands: true
 AlignTrailingComments: true
 AlignEscapedNewlines: Left
+
+MaxEmptyLinesToKeep: 1
+KeepEmptyLinesAtTheStartOfBlocks: false
