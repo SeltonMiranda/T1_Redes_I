@@ -35,7 +35,7 @@ clean:
 	rm -rf $(BUILD_DIR) $(BIN_DIR)
 
 debug: CFLAGS += -g -DDEBUG
-debug: clean all
+debug: all
 
 format:
 	@echo "Formatando código..."
