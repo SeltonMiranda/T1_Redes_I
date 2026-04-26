@@ -1,5 +1,6 @@
 #include "kermit.h"
 
+#include <inttypes.h>
 #include <stdio.h>
 #include <arpa/inet.h>
 #include <net/ethernet.h>
@@ -94,4 +95,39 @@ int recebe_pacote(int soquete, kermit_message_t* pkt) {
         return -1;
     }
     return 0;
+}
+
+char*
+type_to_string(u8 type) {
+    switch (type) {
+    case MSG_ACK:             return "MSG_ACK";
+    case MSG_NACK:            return "MSG_NACK";
+    case MSG_VISUALIZATION:   return "MSG_VISUALIZATION";
+    case MSG_INITIALIZATION:  return "MSG_INITIALIZATION";
+    case MSG_DATA:            return "MSG_DATA";
+    case MSG_FILE_TYPE_TEXT:  return "MSG_FILE_TEXT";
+    case MSG_FILE_TYPE_IMAGE: return "MSG_FILE_IMAGE";
+    case MSG_FILE_TYPE_VIDEO: return "MSG_FILE_VIDEO";
+    case MSG_MOVE_DOWN:       return "MSG_DOWN";
+    case MSG_MOVE_UP:         return "MSG_UP";
+    case MSG_MOVE_RIGHT:      return "MSG_RIGHT";
+    case MSG_MOVE_LEFT:       return "MSG_LEFT";
+    case MSG_EOF:             return "MSG_EOF";
+    default:                  return "Unknown";
+    }
+}
+
+void
+debug_packet_header(kermit_message_t pkt) {
+    log_debug("Packet Header:\n"
+              "Start: %" PRIu8 "\n"
+              "Size: %" PRIu8 "\n"
+              "Seq: %" PRIu8 "\n"
+              "type: %s\n"
+              "CRC: %" PRIu8 "\n",
+              KERMIT_GET_START(pkt),
+              KERMIT_GET_SIZE(pkt),
+              KERMIT_GET_SEQ(pkt),
+              type_to_string(KERMIT_GET_TYPE(pkt)),
+              KERMIT_GET_CRC(pkt));
 }

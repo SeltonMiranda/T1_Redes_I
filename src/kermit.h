@@ -2,6 +2,7 @@
 #define __KERMIT__
 
 #include "common.h"
+#include <string.h> // memcpy()
 
 #define KERMIT_MARK (0x7E)
 
@@ -92,5 +93,12 @@ envia_pacote(int soquete, const kermit_message_t pkt);
 
 int
 recebe_pacote(int soquete, kermit_message_t* pkt);
+/* Funções para depuração */
+
+char*
+type_to_string(u8 type);
+
+void
+debug_packet_header(kermit_message_t pkt);
 
 #endif // __KERMIT__
