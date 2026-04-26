@@ -1,0 +1,87 @@
+#ifndef __KERMIT__
+#define __KERMIT__
+
+#include "common.h"
+
+#define KERMIT_MARK (0x7E)
+
+/**
+ * start, size, seq, type, crc = 1 byte cada, total 5 bytes.
+ * data = 32 bytes.
+ * total da mensagem = 37 bytes.
+ */
+#define MSG_TOTAL_SIZE (37)
+
+/**
+ * O campo size são 2^5 valores diferentes, logo o total da mensagem é 32,
+ * mas a máscara 0x1f (5 bits) só permite pegar até tamanho 31 (2^5 - 1).
+ */
+#define MSG_DATA_SIZE (31)
+
+#define CRC_INIT_VALUE (0xFF) /* Valor inicial do crc. */
+
+/* Tipos de mensagems */
+#define MSG_ACK             (0)
+#define MSG_NACK            (1)
+#define MSG_VISUALIZATION   (2)
+#define MSG_INITIALIZATION  (3)
+#define MSG_DATA            (4)
+#define MSG_FILE_TYPE_TEXT  (5)
+#define MSG_FILE_TYPE_IMAGE (6)
+#define MSG_FILE_TYPE_VIDEO (7)
+#define MSG_MOVE_RIGHT      (10)
+#define MSG_MOVE_LEFT       (11)
+#define MSG_MOVE_UP         (12)
+#define MSG_MOVE_DOWN       (13)
+#define MSG_EOF             (16)
+
+/* Defines para pegar campos da mensagem */
+#define KERMIT_GET_START(pkt) (pkt[0])
+#define KERMIT_GET_SIZE(pkt)  (pkt[1] & 0x1F)
+#define KERMIT_GET_SEQ(pkt)   (pkt[2] & 0x3F)
+#define KERMIT_GET_TYPE(pkt)  (pkt[3] & 0x1F)
+#define KERMIT_GET_DATA(pkt)  (pkt + 4)
+#define KERMIT_GET_CRC(pkt)   (pkt[36])
+
+/* Defines para setar campos da mensagem */
+#define KERMIT_SET_START(pkt, start)     (pkt[0] = start & 0xFF)
+#define KERMIT_SET_SIZE(pkt, size)       (pkt[1] = size & 0x1F)
+#define KERMIT_SET_SEQ(pkt, seq)         (pkt[2] = seq & 0x3F)
+#define KERMIT_SET_TYPE(pkt, type)       (pkt[3] = type & 0x1F)
+#define KERMIT_SET_CRC(pkt, crc)         (pkt[36] = crc & 0xFF)
+#define KERMIT_SET_DATA(pkt, data, size) (memcpy(pkt + 4, data, size))
+
+/* Cria um novo pacote. */
+#define NEW_PACKET(name) kermit_message_t name = {0}
+
+/**
+ * Defines para criar um pacote sem dados.
+ * Seta os campos do pacote o qual é retornado em out.
+ */
+#define BUILD_PACKET_NO_DATA(size, seq, type, out)        \
+    do {                                                  \
+        KERMIT_SET_START(out, KERMIT_MARK);               \
+        KERMIT_SET_SIZE(out, size);                       \
+        KERMIT_SET_SEQ(out, seq);                         \
+        KERMIT_SET_TYPE(out, type);                       \
+        KERMIT_SET_CRC(out, crc8(out, sizeof(*out) - 1)); \
+    } while (0)
+
+/**
+ * Defines para criar um pacote com dados.
+ * Seta os campos do pacote o qual é retornado em out.
+ */
+#define BUILD_PACKET_DATA(size, seq, type, data, out)     \
+    do {                                                  \
+        KERMIT_SET_START(out, KERMIT_MARK);               \
+        KERMIT_SET_SIZE(out, size);                       \
+        KERMIT_SET_SEQ(out, seq);                         \
+        KERMIT_SET_TYPE(out, type);                       \
+        KERMIT_SET_DATA(out, data, size);                 \
+        KERMIT_SET_CRC(out, crc8(out, sizeof(*out) - 1)); \
+    } while (0)
+
+u8
+crc8(const void* mem, usize length);
+
+#endif // __KERMIT__

@@ -94,13 +94,14 @@ void calculate_sum(void);
 ### Structs
 
 ```c
-typedef struct MyStruct {
+typedef struct my_struct_t {
     int x;
     int y;
-} MyStruct;
+} my_struct_t;
 ```
 
-* PascalCase
+* snake_case
+* "_t" ao final do nome da struct.
 
 ### Arquivos
 
