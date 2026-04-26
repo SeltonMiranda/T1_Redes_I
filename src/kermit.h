@@ -84,4 +84,13 @@
 u8
 crc8(const void* mem, usize length);
 
+int 
+cria_raw_socket(char* nome_interface_rede);
+
+int
+envia_pacote(int soquete, const kermit_message_t pkt);
+
+int
+recebe_pacote(int soquete, kermit_message_t* pkt);
+
 #endif // __KERMIT__
