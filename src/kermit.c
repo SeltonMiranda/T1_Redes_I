@@ -67,9 +67,11 @@ debug_packet_header(kermit_message_t pkt) {
               "Start: %" PRIu8 "\n"
               "Size: %" PRIu8 "\n"
               "Seq: %" PRIu8 "\n"
-              "type: %s\n",
+              "type: %s\n"
+              "CRC: %" PRIu8 "\n",
               KERMIT_GET_START(pkt),
               KERMIT_GET_SIZE(pkt),
               KERMIT_GET_SEQ(pkt),
-              type_to_string(KERMIT_GET_TYPE(pkt)));
+              type_to_string(KERMIT_GET_TYPE(pkt)),
+              KERMIT_GET_CRC(pkt));
 }
