@@ -2,6 +2,7 @@
 #define __KERMIT__
 
 #include "common.h"
+#include <string.h> // memcpy()
 
 #define KERMIT_MARK (0x7E)
 
@@ -83,5 +84,13 @@
 
 u8
 crc8(const void* mem, usize length);
+
+/* Funções para depuração */
+
+char*
+type_to_string(u8 type);
+
+void
+debug_packet_header(kermit_message_t pkt);
 
 #endif // __KERMIT__
