@@ -8,6 +8,11 @@
 #include <sys/types.h>
 #include <time.h>
 
+#define COLOR_RESET "\033[0m"
+#define COLOR_WHITE "\x1B[37m"
+#define COLOR_RED   "\x1B[31m"
+#define COLOR_GREEN "\x1B[32m"
+
 typedef uint8_t  u8;
 typedef uint16_t u16;
 typedef uint32_t u32;
@@ -24,11 +29,6 @@ typedef ssize_t isize;
 typedef unsigned char uchar;
 
 typedef u8 kermit_message_t[37];
-
-#define COLOR_RESET "\033[0m"
-#define COLOR_WHITE "\x1B[37m"
-#define COLOR_RED   "\x1B[31m"
-#define COLOR_GREEN "\x1B[32m"
 
 typedef enum {
     LOG_DEBUG,
