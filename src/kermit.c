@@ -1,7 +1,14 @@
 #include "kermit.h"
 
+#include <arpa/inet.h>
 #include <inttypes.h>
+#include <linux/if_packet.h>
+#include <net/ethernet.h>
+#include <net/if.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <sys/time.h>
+#include <time.h>
 
 static u8 const crc8x_table[] = {
         0x00, 0x31, 0x62, 0x53, 0xc4, 0xf5, 0xa6, 0x97, 0xb9, 0x88, 0xdb, 0xea,
@@ -39,6 +46,91 @@ crc8(const void* mem, usize len) {
         crc = crc8x_table[crc ^ *data++];
     }
     return crc;
+}
+
+int
+create_raw_socket(char* network_interface_name) {
+    // Cria arquivo para o socket sem qualquer protocolo
+    int socket_fd = socket(AF_PACKET, SOCK_RAW, htons(ETH_P_ALL));
+    if (socket_fd == -1) {
+        fprintf(stderr, "Erro ao criar socket: Verifique se você é root!\n");
+        exit(-1);
+    }
+
+    int ifindex = if_nametoindex(network_interface_name);
+
+    struct sockaddr_ll address = {0};
+    address.sll_family         = AF_PACKET;
+    address.sll_protocol       = htons(ETH_P_ALL);
+    address.sll_ifindex        = ifindex;
+    // Inicializa socket
+    if (bind(socket_fd, (struct sockaddr*) &address, sizeof(address)) == -1) {
+        fprintf(stderr, "Erro ao fazer bind no socket\n");
+        exit(-1);
+    }
+
+    struct packet_mreq mr = {0};
+    mr.mr_ifindex         = ifindex;
+    mr.mr_type            = PACKET_MR_PROMISC;
+    // Não joga fora o que identifica como lixo: Modo promíscuo
+    if (setsockopt(socket_fd,
+                   SOL_PACKET,
+                   PACKET_ADD_MEMBERSHIP,
+                   &mr,
+                   sizeof(mr)) == -1) {
+        fprintf(stderr,
+                "Erro ao fazer setsockopt: "
+                "Verifique se a interface de rede foi especificada "
+                "corretamente.\n");
+        exit(-1);
+    }
+
+    return socket_fd;
+}
+
+int
+send_packet(int socket_fd, const kermit_message_t pkt) {
+    isize bytes_sent = send(socket_fd, &pkt, MSG_TOTAL_SIZE, 0);
+    if (bytes_sent == -1) {
+        fprintf(stderr, "Erro ao enviar pacote\n");
+        return -1;
+    }
+    return 0;
+}
+
+long long
+timestamp() {
+    struct timeval tp;
+    gettimeofday(&tp, NULL);
+    return tp.tv_sec * 1000 + tp.tv_usec / 1000;
+}
+
+int
+valid_packet(kermit_message_t pkt, int bytes_received) {
+    if (bytes_received <= 0) {
+        return 0;
+    }
+    return KERMIT_GET_START(pkt) == KERMIT_MARK;
+}
+
+int
+receive_packet(int socket_fd, kermit_message_t pkt, int timeoutMillis) {
+    long long      start   = timestamp();
+    struct timeval timeout = {.tv_sec  = timeoutMillis / 1000,
+                              .tv_usec = (timeoutMillis % 1000) * 1000};
+    setsockopt(socket_fd,
+               SOL_SOCKET,
+               SO_RCVTIMEO,
+               (char*) &timeout,
+               sizeof(timeout));
+    int bytes_received;
+    do {
+        bytes_received = recv(socket_fd, pkt, MSG_TOTAL_SIZE, 0);
+        if (valid_packet(pkt, bytes_received)) {
+            return bytes_received;
+        }
+    } while (timestamp() - start <= timeoutMillis);
+    return -1;
 }
 
 char*

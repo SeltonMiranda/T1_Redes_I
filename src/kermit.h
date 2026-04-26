@@ -85,8 +85,16 @@
 u8
 crc8(const void* mem, usize length);
 
-/* Funções para depuração */
+int
+create_raw_socket(char* network_interface_name);
 
+int
+send_packet(int socket_fd, const kermit_message_t pkt);
+
+int
+receive_packet(int socket_fd, kermit_message_t pkt, int timeoutMillis);
+
+/* Funções para depuração */
 char*
 type_to_string(u8 type);
 
