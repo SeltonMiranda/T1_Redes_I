@@ -43,6 +43,8 @@
 #define MSG_MOVE_LEFT       (11)
 #define MSG_MOVE_UP         (12)
 #define MSG_MOVE_DOWN       (13)
+#define MSG_ERROR_WRITE     (14)
+#define MSG_ERROR_SPACE     (15)
 #define MSG_EOF             (16)
 
 /* Defines para pegar campos da mensagem */
@@ -137,6 +139,9 @@ send_move(kermit_context_t* ctx, u8 direction);
 
 void
 send_initialization(kermit_context_t* ctx);
+
+void
+send_error(kermit_context_t* ctx, u8 error_type);
 
 /* Funções para depuração */
 char*

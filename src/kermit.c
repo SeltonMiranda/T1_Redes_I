@@ -218,8 +218,6 @@ send_nack(kermit_context_t* ctx) {
 
 void
 send_move(kermit_context_t* ctx, u8 direction) {
-    if (direction < MSG_MOVE_RIGHT || direction > MSG_MOVE_DOWN)
-        return;
     NEW_PACKET(move);
     BUILD_PACKET_NO_DATA(ctx->send_seq, direction, move);
     send_packet(ctx->socket_fd, move);
@@ -230,6 +228,13 @@ send_initialization(kermit_context_t* ctx) {
     NEW_PACKET(init);
     BUILD_PACKET_NO_DATA(ctx->send_seq, MSG_INITIALIZATION, init);
     send_packet(ctx->socket_fd, init);
+}
+
+void
+send_error(kermit_context_t* ctx, u8 error_type) {
+    NEW_PACKET(error);
+    BUILD_PACKET_NO_DATA(ctx->send_seq, error_type, error);
+    send_packet(ctx->socket_fd, error);
 }
 
 char*
