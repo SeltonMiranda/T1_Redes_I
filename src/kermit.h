@@ -68,10 +68,10 @@
  * Defines para criar um pacote sem dados.
  * Seta os campos do pacote o qual é retornado em out.
  */
-#define BUILD_PACKET_NO_DATA(size, seq, type, out)        \
+#define BUILD_PACKET_NO_DATA(seq, type, out)              \
     do {                                                  \
         KERMIT_SET_START(out, KERMIT_MARK);               \
-        KERMIT_SET_SIZE(out, size);                       \
+        KERMIT_SET_SIZE(out, 0);                          \
         KERMIT_SET_SEQ(out, seq);                         \
         KERMIT_SET_TYPE(out, type);                       \
         KERMIT_SET_CRC(out, crc8(out, sizeof(*out) - 1)); \
