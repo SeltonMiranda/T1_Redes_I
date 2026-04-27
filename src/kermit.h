@@ -2,6 +2,7 @@
 #define __KERMIT__
 
 #include "common.h"
+#include <stdbool.h>
 #include <string.h> // memcpy()
 
 #define KERMIT_MARK (0x7E)
@@ -89,10 +90,10 @@ int
 create_raw_socket(char* network_interface_name);
 
 int
-send_packet(int socket_fd, const kermit_message_t pkt);
+send_packet(i32 socket_fd, const kermit_message_t pkt);
 
-int
-receive_packet(int socket_fd, kermit_message_t pkt, int timeoutMillis);
+isize
+receive_packet(i32 socket_fd, kermit_message_t pkt, time_t timeoutMillis);
 
 /* Funções para depuração */
 char*

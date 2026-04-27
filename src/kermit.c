@@ -34,6 +34,21 @@ static u8 const crc8x_table[] = {
         0x82, 0xb3, 0xe0, 0xd1, 0x46, 0x77, 0x24, 0x15, 0x3b, 0x0a, 0x59, 0x68,
         0xff, 0xce, 0x9d, 0xac};
 
+static time_t
+timestamp() {
+    struct timeval tp;
+    gettimeofday(&tp, NULL);
+    return tp.tv_sec * 1000 + tp.tv_usec / 1000;
+}
+
+static bool
+valid_packet(kermit_message_t pkt, isize bytes_received) {
+    if (bytes_received <= 0) {
+        return 0;
+    }
+    return KERMIT_GET_START(pkt) == KERMIT_MARK;
+}
+
 /* https://stackoverflow.com/questions/51752284/how-to-calculate-crc8-in-c */
 u8
 crc8(const void* mem, usize len) {
@@ -51,13 +66,13 @@ crc8(const void* mem, usize len) {
 int
 create_raw_socket(char* network_interface_name) {
     // Cria arquivo para o socket sem qualquer protocolo
-    int socket_fd = socket(AF_PACKET, SOCK_RAW, htons(ETH_P_ALL));
+    i32 socket_fd = socket(AF_PACKET, SOCK_RAW, htons(ETH_P_ALL));
     if (socket_fd == -1) {
         fprintf(stderr, "Erro ao criar socket: Verifique se você é root!\n");
         exit(-1);
     }
 
-    int ifindex = if_nametoindex(network_interface_name);
+    u32 ifindex = if_nametoindex(network_interface_name);
 
     struct sockaddr_ll address = {0};
     address.sll_family         = AF_PACKET;
@@ -89,7 +104,7 @@ create_raw_socket(char* network_interface_name) {
 }
 
 int
-send_packet(int socket_fd, const kermit_message_t pkt) {
+send_packet(i32 socket_fd, const kermit_message_t pkt) {
     isize bytes_sent = send(socket_fd, &pkt, MSG_TOTAL_SIZE, 0);
     if (bytes_sent == -1) {
         fprintf(stderr, "Erro ao enviar pacote\n");
@@ -98,24 +113,9 @@ send_packet(int socket_fd, const kermit_message_t pkt) {
     return 0;
 }
 
-long long
-timestamp() {
-    struct timeval tp;
-    gettimeofday(&tp, NULL);
-    return tp.tv_sec * 1000 + tp.tv_usec / 1000;
-}
-
-int
-valid_packet(kermit_message_t pkt, int bytes_received) {
-    if (bytes_received <= 0) {
-        return 0;
-    }
-    return KERMIT_GET_START(pkt) == KERMIT_MARK;
-}
-
-int
-receive_packet(int socket_fd, kermit_message_t pkt, int timeoutMillis) {
-    long long      start   = timestamp();
+isize
+receive_packet(i32 socket_fd, kermit_message_t pkt, time_t timeoutMillis) {
+    time_t         start   = timestamp();
     struct timeval timeout = {.tv_sec  = timeoutMillis / 1000,
                               .tv_usec = (timeoutMillis % 1000) * 1000};
     setsockopt(socket_fd,
@@ -123,7 +123,7 @@ receive_packet(int socket_fd, kermit_message_t pkt, int timeoutMillis) {
                SO_RCVTIMEO,
                (char*) &timeout,
                sizeof(timeout));
-    int bytes_received;
+    isize bytes_received;
     do {
         bytes_received = recv(socket_fd, pkt, MSG_TOTAL_SIZE, 0);
         if (valid_packet(pkt, bytes_received)) {
