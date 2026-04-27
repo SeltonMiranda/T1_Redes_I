@@ -95,6 +95,9 @@ send_packet(i32 socket_fd, const kermit_message_t pkt);
 isize
 receive_packet(i32 socket_fd, kermit_message_t pkt, time_t timeoutMillis);
 
+void
+wait_ack_or_nack(i32 socket_fd, kermit_message_t sent_msg, u8* recv_seq);
+
 /* Funções para depuração */
 char*
 type_to_string(u8 type);

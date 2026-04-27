@@ -10,6 +10,8 @@
 #include <sys/time.h>
 #include <time.h>
 
+#define MAX_RETRIES (5)
+
 static u8 const crc8x_table[] = {
         0x00, 0x31, 0x62, 0x53, 0xc4, 0xf5, 0xa6, 0x97, 0xb9, 0x88, 0xdb, 0xea,
         0x7d, 0x4c, 0x1f, 0x2e, 0x43, 0x72, 0x21, 0x10, 0x87, 0xb6, 0xe5, 0xd4,
@@ -47,6 +49,11 @@ valid_packet(kermit_message_t pkt, isize bytes_received) {
         return 0;
     }
     return KERMIT_GET_START(pkt) == KERMIT_MARK;
+}
+
+static bool
+is_crc_correct(kermit_message_t msg) {
+    return crc8(msg, sizeof(*msg) - 1) == KERMIT_GET_CRC(msg);
 }
 
 /* https://stackoverflow.com/questions/51752284/how-to-calculate-crc8-in-c */
@@ -131,6 +138,57 @@ receive_packet(i32 socket_fd, kermit_message_t pkt, time_t timeoutMillis) {
         }
     } while (timestamp() - start <= timeoutMillis);
     return -1;
+}
+
+void
+wait_ack_or_nack(i32 socket_fd, kermit_message_t sent_msg, u8* recv_seq) {
+    NEW_PACKET(msg);
+    u8     attempt = 1;
+    time_t timeout = 1000; // em millisegundos
+
+    while (attempt <= MAX_RETRIES) {
+        if (receive_packet(socket_fd, msg, timeout) == -1) {
+            log_debug("[wait_ack_or_nack] Timeout, retransmitindo (tentativa "
+                      "%d/%d, esperou por %ld ms\n",
+                      attempt,
+                      MAX_RETRIES,
+                      timeout);
+            send_packet(socket_fd, sent_msg); // aqui não estou checando o erro,
+                                              // vai ficar muito feio kkk
+            attempt++;
+            timeout *= 2; // timeout com backoff exponencial
+            continue;
+        }
+
+        if (!is_crc_correct(msg)) { // não sei se aqui conta como uma tentativa,
+                                    // perguntar
+            continue;
+        }
+
+        if (KERMIT_GET_SEQ(msg) !=
+            (*recv_seq)) { // aqui também não sei se conta como tentativa
+            continue;
+        }
+
+        if (KERMIT_GET_TYPE(msg) == MSG_NACK) {
+            log_debug("[wait_ack_or_nack] Recebido NACK\n");
+            debug_packet_header(msg);
+            send_packet(socket_fd, sent_msg);
+            continue;
+        }
+
+        if (KERMIT_GET_TYPE(msg) != MSG_ACK) {
+            continue;
+        }
+
+        log_debug("[wait_ack_or_nack] Recebido ACK");
+        (*recv_seq)++;
+        return;
+    }
+
+    // Precisamos saber como vamos tratar isso daqui depois
+    log_panic("[wait_ack_or_nack] Conexão encerrada após %d tentativas\n",
+              MAX_RETRIES);
 }
 
 char*
