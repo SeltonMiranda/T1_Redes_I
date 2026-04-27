@@ -205,14 +205,14 @@ wait_ack_or_nack(kermit_context_t* ctx) {
 void
 send_ack(kermit_context_t* ctx) {
     NEW_PACKET(ack);
-    BUILD_PACKET_NO_DATA(ctx->recv_seq, MSG_ACK, ack);
+    BUILD_PACKET_NO_DATA(ctx->send_seq, MSG_ACK, ack);
     send_packet(ctx->socket_fd, ack);
 }
 
 void
 send_nack(kermit_context_t* ctx) {
     NEW_PACKET(nack);
-    BUILD_PACKET_NO_DATA(ctx->recv_seq, MSG_NACK, nack);
+    BUILD_PACKET_NO_DATA(ctx->send_seq, MSG_NACK, nack);
     send_packet(ctx->socket_fd, nack);
 }
 
@@ -221,14 +221,14 @@ send_move(kermit_context_t* ctx, u8 direction) {
     if (direction < MSG_MOVE_RIGHT || direction > MSG_MOVE_DOWN)
         return;
     NEW_PACKET(move);
-    BUILD_PACKET_NO_DATA(ctx->recv_seq, direction, move);
+    BUILD_PACKET_NO_DATA(ctx->send_seq, direction, move);
     send_packet(ctx->socket_fd, move);
 }
 
 void
 send_initialization(kermit_context_t* ctx) {
     NEW_PACKET(init);
-    BUILD_PACKET_NO_DATA(ctx->recv_seq, MSG_INITIALIZATION, init);
+    BUILD_PACKET_NO_DATA(ctx->send_seq, MSG_INITIALIZATION, init);
     send_packet(ctx->socket_fd, init);
 }
 
