@@ -5,6 +5,16 @@
 #include <stdbool.h>
 #include <string.h> // memcpy()
 
+/**
+ * Estrutura do frame kermit:
+ * byte 0  (8 bits) -> Start: Início do frame kermit
+ * byte 1  (5 bits) -> Size: Relativo à àrea de dados
+ * byte 2  (6 bits) -> Sequence: Número de sequência do frame
+ * byte 3  (5 bits) -> Type: Tipo da mensagem
+ * bytes 4 à 36     -> data: Conteúdo do frame
+ * byte 37 (8 bits) -> crc: Verificador de integralidade
+ */
+
 #define KERMIT_MARK (0x7E)
 
 /**
@@ -19,8 +29,6 @@
  * mas a máscara 0x1f (5 bits) só permite pegar até tamanho 31 (2^5 - 1).
  */
 #define MSG_DATA_SIZE (31)
-
-#define CRC_INIT_VALUE (0xFF) /* Valor inicial do crc. */
 
 /* Tipos de mensagems */
 #define MSG_ACK             (0)
