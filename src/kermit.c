@@ -10,7 +10,9 @@
 #include <sys/time.h>
 #include <time.h>
 
-#define MAX_RETRIES (5)
+#define MAX_RETRIES \
+    (5) /* Tentativas totais que o socket espera para receber um frame */
+#define CRC_INIT_VALUE (0xFF) /* Valor inicial do crc. */
 
 static u8 const crc8x_table[] = {
         0x00, 0x31, 0x62, 0x53, 0xc4, 0xf5, 0xa6, 0x97, 0xb9, 0x88, 0xdb, 0xea,
