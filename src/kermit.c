@@ -58,6 +58,14 @@ is_crc_correct(kermit_message_t msg) {
     return crc8(msg, sizeof(*msg) - 1) == KERMIT_GET_CRC(msg);
 }
 
+void
+kermit_context_init(kermit_context_t* ctx, char* network_interface_name) {
+    ctx->socket_fd = create_raw_socket(network_interface_name);
+    ctx->send_seq  = 0;
+    ctx->recv_seq  = 0;
+    memset(ctx->last_msg, 0, MSG_TOTAL_SIZE);
+}
+
 /* https://stackoverflow.com/questions/51752284/how-to-calculate-crc8-in-c */
 u8
 crc8(const void* mem, usize len) {
@@ -143,20 +151,21 @@ receive_packet(i32 socket_fd, kermit_message_t pkt, time_t timeoutMillis) {
 }
 
 void
-wait_ack_or_nack(i32 socket_fd, kermit_message_t sent_msg, u8* recv_seq) {
+wait_ack_or_nack(kermit_context_t* ctx) {
     NEW_PACKET(msg);
     u8     attempt = 1;
     time_t timeout = 1000; // em millisegundos
 
     while (attempt <= MAX_RETRIES) {
-        if (receive_packet(socket_fd, msg, timeout) == -1) {
+        if (receive_packet(ctx->socket_fd, msg, timeout) == -1) {
             log_debug("[wait_ack_or_nack] Timeout, retransmitindo (tentativa "
                       "%d/%d, esperou por %ld ms\n",
                       attempt,
                       MAX_RETRIES,
                       timeout);
-            send_packet(socket_fd, sent_msg); // aqui não estou checando o erro,
-                                              // vai ficar muito feio kkk
+            send_packet(ctx->socket_fd,
+                        ctx->last_msg); // aqui não estou checando o erro,
+                                        // vai ficar muito feio kkk
             attempt++;
             timeout *= 2; // timeout com backoff exponencial
             continue;
@@ -167,15 +176,15 @@ wait_ack_or_nack(i32 socket_fd, kermit_message_t sent_msg, u8* recv_seq) {
             continue;
         }
 
-        if (KERMIT_GET_SEQ(msg) !=
-            (*recv_seq)) { // aqui também não sei se conta como tentativa
+        // aqui também não sei se conta como tentativa
+        if (KERMIT_GET_SEQ(msg) != ctx->recv_seq) {
             continue;
         }
 
         if (KERMIT_GET_TYPE(msg) == MSG_NACK) {
             log_debug("[wait_ack_or_nack] Recebido NACK\n");
             debug_packet_header(msg);
-            send_packet(socket_fd, sent_msg);
+            send_packet(ctx->socket_fd, ctx->last_msg);
             continue;
         }
 
@@ -184,7 +193,7 @@ wait_ack_or_nack(i32 socket_fd, kermit_message_t sent_msg, u8* recv_seq) {
         }
 
         log_debug("[wait_ack_or_nack] Recebido ACK");
-        (*recv_seq)++;
+        ctx->recv_seq++;
         return;
     }
 

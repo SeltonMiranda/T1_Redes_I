@@ -91,6 +91,26 @@
         KERMIT_SET_CRC(out, crc8(out, sizeof(*out) - 1)); \
     } while (0)
 
+/* Use essa macro para copiar um pacote */
+#define COPY_PACKET(from, to) memcpy(to, from, MSG_TOTAL_SIZE)
+
+/**
+ * Estrutura que representa um contexto que o protocolo está inserido.
+ * socket_fd: Socket da interface de rede
+ * send_seq: Sequência de envio protocolo num determinado contexto
+ * recv_seq: Sequência de recebimento protocolo num determinado contexto
+ * last_msg: Buffer útil para enviar a mesma mensagem novamente, se necessário
+ */
+typedef struct kermit_context_t {
+    i32              socket_fd;
+    u8               send_seq;
+    u8               recv_seq;
+    kermit_message_t last_msg;
+} kermit_context_t;
+
+void
+kermit_context_init(kermit_context_t* ctx, char* network_interface_name);
+
 u8
 crc8(const void* mem, usize length);
 
@@ -104,7 +124,7 @@ isize
 receive_packet(i32 socket_fd, kermit_message_t pkt, time_t timeoutMillis);
 
 void
-wait_ack_or_nack(i32 socket_fd, kermit_message_t sent_msg, u8* recv_seq);
+wait_ack_or_nack(kermit_context_t* ctx);
 
 /* Funções para depuração */
 char*
