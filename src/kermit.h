@@ -117,7 +117,7 @@ crc8(const void* mem, usize length);
 i32
 create_raw_socket(char* network_interface_name);
 
-int
+isize
 send_packet(i32 socket_fd, const kermit_message_t pkt);
 
 isize

@@ -120,7 +120,7 @@ create_raw_socket(char* network_interface_name) {
     return socket_fd;
 }
 
-int
+isize
 send_packet(i32 socket_fd, const kermit_message_t pkt) {
     isize bytes_sent = send(socket_fd, &pkt, MSG_TOTAL_SIZE, 0);
     if (bytes_sent == -1) {
