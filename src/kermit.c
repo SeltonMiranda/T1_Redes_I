@@ -80,7 +80,7 @@ crc8(const void* mem, usize len) {
     return crc;
 }
 
-int
+i32
 create_raw_socket(char* network_interface_name) {
     // Cria arquivo para o socket sem qualquer protocolo
     i32 socket_fd = socket(AF_PACKET, SOCK_RAW, htons(ETH_P_ALL));

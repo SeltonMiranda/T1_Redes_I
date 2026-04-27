@@ -114,7 +114,7 @@ kermit_context_init(kermit_context_t* ctx, char* network_interface_name);
 u8
 crc8(const void* mem, usize length);
 
-int
+i32
 create_raw_socket(char* network_interface_name);
 
 int
