@@ -2,7 +2,18 @@
 #define __KERMIT__
 
 #include "common.h"
+#include <stdbool.h>
 #include <string.h> // memcpy()
+
+/**
+ * Estrutura do frame kermit:
+ * byte 0  (8 bits) -> Start: Início do frame kermit
+ * byte 1  (5 bits) -> Size: Relativo à àrea de dados
+ * byte 2  (6 bits) -> Sequence: Número de sequência do frame
+ * byte 3  (5 bits) -> Type: Tipo da mensagem
+ * bytes 4 à 36     -> data: Conteúdo do frame
+ * byte 37 (8 bits) -> crc: Verificador de integralidade
+ */
 
 #define KERMIT_MARK (0x7E)
 
@@ -18,8 +29,6 @@
  * mas a máscara 0x1f (5 bits) só permite pegar até tamanho 31 (2^5 - 1).
  */
 #define MSG_DATA_SIZE (31)
-
-#define CRC_INIT_VALUE (0xFF) /* Valor inicial do crc. */
 
 /* Tipos de mensagems */
 #define MSG_ACK             (0)
@@ -59,10 +68,10 @@
  * Defines para criar um pacote sem dados.
  * Seta os campos do pacote o qual é retornado em out.
  */
-#define BUILD_PACKET_NO_DATA(size, seq, type, out)        \
+#define BUILD_PACKET_NO_DATA(seq, type, out)              \
     do {                                                  \
         KERMIT_SET_START(out, KERMIT_MARK);               \
-        KERMIT_SET_SIZE(out, size);                       \
+        KERMIT_SET_SIZE(out, 0);                          \
         KERMIT_SET_SEQ(out, seq);                         \
         KERMIT_SET_TYPE(out, type);                       \
         KERMIT_SET_CRC(out, crc8(out, sizeof(*out) - 1)); \
@@ -82,6 +91,26 @@
         KERMIT_SET_CRC(out, crc8(out, sizeof(*out) - 1)); \
     } while (0)
 
+/* Use essa macro para copiar um pacote */
+#define COPY_PACKET(from, to) memcpy(to, from, MSG_TOTAL_SIZE)
+
+/**
+ * Estrutura que representa um contexto que o protocolo está inserido.
+ * socket_fd: Socket da interface de rede
+ * send_seq: Sequência de envio protocolo num determinado contexto
+ * recv_seq: Sequência de recebimento protocolo num determinado contexto
+ * last_msg: Buffer útil para enviar a mesma mensagem novamente, se necessário
+ */
+typedef struct kermit_context_t {
+    i32              socket_fd;
+    u8               send_seq;
+    u8               recv_seq;
+    kermit_message_t last_msg;
+} kermit_context_t;
+
+void
+kermit_context_init(kermit_context_t* ctx, char* network_interface_name);
+
 u8
 crc8(const void* mem, usize length);
 
@@ -89,10 +118,13 @@ int
 create_raw_socket(char* network_interface_name);
 
 int
-send_packet(int socket_fd, const kermit_message_t pkt);
+send_packet(i32 socket_fd, const kermit_message_t pkt);
 
-int
-receive_packet(int socket_fd, kermit_message_t pkt, int timeoutMillis);
+isize
+receive_packet(i32 socket_fd, kermit_message_t pkt, time_t timeoutMillis);
+
+void
+wait_ack_or_nack(kermit_context_t* ctx);
 
 /* Funções para depuração */
 char*
