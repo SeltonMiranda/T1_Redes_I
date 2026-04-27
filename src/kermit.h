@@ -126,6 +126,18 @@ receive_packet(i32 socket_fd, kermit_message_t pkt, time_t timeoutMillis);
 void
 wait_ack_or_nack(kermit_context_t* ctx);
 
+void
+send_ack(kermit_context_t* ctx);
+
+void
+send_nack(kermit_context_t* ctx);
+
+void
+send_move(kermit_context_t* ctx, u8 direction);
+
+void
+send_initialization(kermit_context_t* ctx);
+
 /* Funções para depuração */
 char*
 type_to_string(u8 type);
