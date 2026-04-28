@@ -111,6 +111,9 @@ typedef struct kermit_context_t {
 void
 kermit_context_init(kermit_context_t* ctx, char* network_interface_name);
 
+bool
+is_crc_correct(kermit_message_t msg);
+
 u8
 crc8(const void* mem, usize length);
 
@@ -144,5 +147,8 @@ type_to_string(u8 type);
 
 void
 debug_packet_header(kermit_message_t pkt);
+
+void
+debug_kermit_context(kermit_context_t* ctx);
 
 #endif // __KERMIT__

@@ -53,7 +53,7 @@ valid_packet(kermit_message_t pkt, isize bytes_received) {
     return KERMIT_GET_START(pkt) == KERMIT_MARK;
 }
 
-static bool
+bool
 is_crc_correct(kermit_message_t msg) {
     return crc8(msg, sizeof(*msg) - 1) == KERMIT_GET_CRC(msg);
 }
@@ -120,15 +120,37 @@ create_raw_socket(char* network_interface_name) {
     return socket_fd;
 }
 
-isize
-send_packet(i32 socket_fd, const kermit_message_t pkt) {
-    isize bytes_sent = send(socket_fd, &pkt, MSG_TOTAL_SIZE, 0);
-    if (bytes_sent == -1) {
-        fprintf(stderr, "Erro ao enviar pacote\n");
-        return -1;
-    }
-    return 0;
-}
+// isize
+// send_packet(i32 socket_fd, const kermit_message_t pkt) {
+//     isize bytes_sent = send(socket_fd, &pkt, MSG_TOTAL_SIZE, 0);
+//     if (bytes_sent == -1) {
+//         fprintf(stderr, "Erro ao enviar pacote\n");
+//         return -1;
+//     }
+//     return 0;
+// }
+//
+// isize
+// receive_packet(i32 socket_fd, kermit_message_t pkt, time_t timeoutMillis) {
+//     time_t         start   = timestamp();
+//     struct timeval timeout = {.tv_sec  = timeoutMillis / 1000,
+//                               .tv_usec = (timeoutMillis % 1000) * 1000};
+//     setsockopt(socket_fd,
+//                SOL_SOCKET,
+//                SO_RCVTIMEO,
+//                (char*) &timeout,
+//                sizeof(timeout));
+//     isize bytes_received;
+//     do {
+//         bytes_received = recv(socket_fd, pkt, MSG_TOTAL_SIZE, 0);
+//         printf("bytes received: %zd\n", bytes_received);
+//         debug_packet_header(pkt);
+//         if (valid_packet(pkt, bytes_received)) {
+//             return bytes_received;
+//         }
+//     } while (timestamp() - start <= timeoutMillis);
+//     return -1;
+// }
 
 isize
 receive_packet(i32 socket_fd, kermit_message_t pkt, time_t timeoutMillis) {
@@ -140,14 +162,47 @@ receive_packet(i32 socket_fd, kermit_message_t pkt, time_t timeoutMillis) {
                SO_RCVTIMEO,
                (char*) &timeout,
                sizeof(timeout));
-    isize bytes_received;
     do {
-        bytes_received = recv(socket_fd, pkt, MSG_TOTAL_SIZE, 0);
-        if (valid_packet(pkt, bytes_received)) {
-            return bytes_received;
+        u8    buf[MSG_TOTAL_SIZE * 2];
+        isize bytes_read = recv(socket_fd, buf, sizeof(buf), 0);
+        if (bytes_read <= 0) {
+            continue;
+        }
+        isize i    = 0;
+        isize reci = 0;
+        while (reci < bytes_read && i < MSG_TOTAL_SIZE) {
+            pkt[i] = buf[reci];
+            if (buf[reci] == 0x88 || buf[reci] == 0x81) {
+                reci += 1;
+            }
+            reci += 1;
+            i += 1;
+        }
+        if (valid_packet(pkt, i)) {
+            return i;
         }
     } while (timestamp() - start <= timeoutMillis);
     return -1;
+}
+
+isize
+send_packet(i32 socket_fd, const kermit_message_t pkt) {
+    u8    buf[MSG_TOTAL_SIZE * 2];
+    usize sendi = 0;
+    for (usize i = 0; i < MSG_TOTAL_SIZE; i++) {
+        buf[sendi] = pkt[i];
+        if (pkt[i] == 0x88 || pkt[i] == 0x81) {
+            sendi++;
+            buf[sendi] = 0xff;
+        }
+        sendi++;
+    }
+    isize bytes_sent = send(socket_fd, buf, sendi, 0);
+    if (bytes_sent == -1) {
+        fprintf(stderr, "Erro ao enviar pacote\n");
+        return -1;
+    }
+    return 0;
 }
 
 void
@@ -163,6 +218,7 @@ wait_ack_or_nack(kermit_context_t* ctx) {
                       attempt,
                       MAX_RETRIES,
                       timeout);
+            debug_packet_header(ctx->last_msg);
             send_packet(ctx->socket_fd,
                         ctx->last_msg); // aqui não estou checando o erro,
                                         // vai ficar muito feio kkk
@@ -191,9 +247,10 @@ wait_ack_or_nack(kermit_context_t* ctx) {
         if (KERMIT_GET_TYPE(msg) != MSG_ACK) {
             continue;
         }
+        ctx->recv_seq = (ctx->recv_seq + 1) % 32;
 
         log_debug("[wait_ack_or_nack] Recebido ACK");
-        ctx->recv_seq++;
+        debug_packet_header(msg);
         return;
     }
 
@@ -222,14 +279,20 @@ send_move(kermit_context_t* ctx, u8 direction) {
         return;
     NEW_PACKET(move);
     BUILD_PACKET_NO_DATA(ctx->send_seq, direction, move);
+    COPY_PACKET(move, ctx->last_msg);
     send_packet(ctx->socket_fd, move);
+
+    debug_packet_header(move);
 }
 
 void
 send_initialization(kermit_context_t* ctx) {
     NEW_PACKET(init);
     BUILD_PACKET_NO_DATA(ctx->send_seq, MSG_INITIALIZATION, init);
+    COPY_PACKET(init, ctx->last_msg);
     send_packet(ctx->socket_fd, init);
+
+    debug_packet_header(init);
 }
 
 char*
@@ -265,4 +328,11 @@ debug_packet_header(kermit_message_t pkt) {
               KERMIT_GET_SEQ(pkt),
               type_to_string(KERMIT_GET_TYPE(pkt)),
               KERMIT_GET_CRC(pkt));
+}
+
+void
+debug_kermit_context(kermit_context_t* ctx) {
+    printf("send_seq: %" PRIu8 "\n", ctx->send_seq);
+    printf("recv_seq: %" PRIu8 "\n", ctx->recv_seq);
+    debug_packet_header(ctx->last_msg);
 }

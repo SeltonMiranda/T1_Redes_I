@@ -35,13 +35,13 @@ typedef enum {
     LOG_PANIC,
 } LogLevel;
 
+#define log_panic(...) log_display(LOG_PANIC, __FILE__, __LINE__, __VA_ARGS__)
+
 #ifdef DEBUG /* Use make debug para ativar essa flag.  */
 /* Modo de uso igual do printf().  */
 #define log_debug(...) log_display(LOG_DEBUG, __FILE__, __LINE__, __VA_ARGS__)
-#define log_panic(...) log_display(LOG_PANIC, __FILE__, __LINE__, __VA_ARGS__)
 #else
 #define log_debug(...)
-#define log_panic(...)
 #endif // DEBUG
 
 static const char* colors[] = {COLOR_GREEN, COLOR_RED};
