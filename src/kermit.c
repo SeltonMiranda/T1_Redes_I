@@ -235,8 +235,6 @@ send_nack(kermit_context_t* ctx) {
 
 void
 send_move(kermit_context_t* ctx, u8 direction) {
-    if (direction < MSG_MOVE_RIGHT || direction > MSG_MOVE_DOWN)
-        return;
     NEW_PACKET(move);
     BUILD_PACKET_NO_DATA(ctx->send_seq, direction, move);
     COPY_PACKET(move, ctx->last_msg);
@@ -294,6 +292,13 @@ handshake(kermit_context_t* ctx) {
     log_panic("ERRO! Não foi possível estabelecer a conexão, TIMEOUT após %d "
               "tentativas",
               MAX_RETRIES);
+}
+
+void
+send_error(kermit_context_t* ctx, u8 error_type) {
+    NEW_PACKET(error);
+    BUILD_PACKET_NO_DATA(ctx->send_seq, error_type, error);
+    send_packet(ctx->socket_fd, error);
 }
 
 char*
