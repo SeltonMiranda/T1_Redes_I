@@ -1,10 +1,11 @@
-#ifndef __TYPES__
-#define __TYPES__
+#ifndef __COMMON__
+#define __COMMON__
 
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/time.h>
 #include <sys/types.h>
 #include <time.h>
 
@@ -17,18 +18,16 @@ typedef uint8_t  u8;
 typedef uint16_t u16;
 typedef uint32_t u32;
 typedef uint64_t u64;
-
-typedef int8_t  i8;
-typedef int16_t i16;
-typedef int32_t i32;
-typedef int64_t i64;
-
-typedef size_t  usize;
-typedef ssize_t isize;
+typedef int8_t   i8;
+typedef int16_t  i16;
+typedef int32_t  i32;
+typedef int64_t  i64;
+typedef size_t   usize;
+typedef ssize_t  isize;
 
 typedef unsigned char uchar;
 
-typedef u8 kermit_message_t[37];
+typedef u8 kermit_message_t[36];
 
 typedef enum {
     LOG_DEBUG,
@@ -77,4 +76,11 @@ log_display(LogLevel level, const char* file, int line, const char* fmt, ...) {
     }
 }
 
-#endif // __TYPES__
+static inline time_t
+timestamp() {
+    struct timeval tp;
+    gettimeofday(&tp, NULL);
+    return tp.tv_sec * 1000 + tp.tv_usec / 1000;
+}
+
+#endif // __COMMON__

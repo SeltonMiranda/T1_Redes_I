@@ -1,5 +1,6 @@
 #include "kermit.h"
 #include <stdio.h>
+#include <unistd.h>
 
 int
 main(int argc, char* argv[]) {
@@ -11,17 +12,18 @@ main(int argc, char* argv[]) {
     kermit_context_t ctx;
     kermit_context_init(&ctx, argv[1]);
 
-    log_debug("[client] Enviando INITIALIZATION");
-    send_initialization(&ctx);
-    wait_ack_or_nack(&ctx);
-    ctx.send_seq = (ctx.send_seq + 1) % 32;
+    log_debug("[client] Esperando por INITIALIZATION...");
+    handshake(&ctx);
 
     while (1) {
         u8 direction = rand() % 4 + 10;
         log_debug("Direção enviada: %s", type_to_string(direction));
         send_move(&ctx, direction);
         wait_ack_or_nack(&ctx);
-        ctx.send_seq = (ctx.send_seq + 1) % 32;
+        increment_send_sequence(&ctx);
+        sleep(2);
     }
+
+    kermit_context_destroy(&ctx);
     return 0;
 }

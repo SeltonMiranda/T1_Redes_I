@@ -2,6 +2,7 @@
 #define __KERMIT__
 
 #include "common.h"
+
 #include <stdbool.h>
 #include <string.h> // memcpy()
 
@@ -11,24 +12,24 @@
  * byte 1  (5 bits) -> Size: Relativo à àrea de dados
  * byte 2  (6 bits) -> Sequence: Número de sequência do frame
  * byte 3  (5 bits) -> Type: Tipo da mensagem
- * bytes 4 à 36     -> data: Conteúdo do frame
- * byte 37 (8 bits) -> crc: Verificador de integralidade
+ * bytes 4 à 35     -> data: Conteúdo do frame
+ * byte 36 (8 bits) -> crc: Verificador de integralidade
  */
 
 #define KERMIT_MARK (0x7E)
 
 /**
- * start, size, seq, type, crc = 1 byte cada, total 5 bytes.
- * data = 32 bytes.
- * total da mensagem = 37 bytes.
- */
-#define MSG_TOTAL_SIZE (37)
-
-/**
- * O campo size são 2^5 valores diferentes, logo o total da mensagem é 32,
- * mas a máscara 0x1f (5 bits) só permite pegar até tamanho 31 (2^5 - 1).
+ * O campo size permite 2^(5) valores diferentes,
+ * sendo de 0 à 31 bytes, logo o total da mensagem é 31,
  */
 #define MSG_DATA_SIZE (31)
+
+/**
+ * start, size, seq, type, crc = 1 byte cada, total 5 bytes.
+ * data = 31 bytes.
+ * total da mensagem = 36 bytes.
+ */
+#define MSG_TOTAL_SIZE (36)
 
 /* Tipos de mensagems */
 #define MSG_ACK             (0)
@@ -51,14 +52,14 @@
 #define KERMIT_GET_SEQ(pkt)   (pkt[2] & 0x3F)
 #define KERMIT_GET_TYPE(pkt)  (pkt[3] & 0x1F)
 #define KERMIT_GET_DATA(pkt)  (pkt + 4)
-#define KERMIT_GET_CRC(pkt)   (pkt[36])
+#define KERMIT_GET_CRC(pkt)   (pkt[35])
 
 /* Defines para setar campos da mensagem */
 #define KERMIT_SET_START(pkt, start)     (pkt[0] = start & 0xFF)
 #define KERMIT_SET_SIZE(pkt, size)       (pkt[1] = size & 0x1F)
 #define KERMIT_SET_SEQ(pkt, seq)         (pkt[2] = seq & 0x3F)
 #define KERMIT_SET_TYPE(pkt, type)       (pkt[3] = type & 0x1F)
-#define KERMIT_SET_CRC(pkt, crc)         (pkt[36] = crc & 0xFF)
+#define KERMIT_SET_CRC(pkt, crc)         (pkt[35] = crc & 0xFF)
 #define KERMIT_SET_DATA(pkt, data, size) (memcpy(pkt + 4, data, size))
 
 /* Cria um novo pacote. */
@@ -111,14 +112,24 @@ typedef struct kermit_context_t {
 void
 kermit_context_init(kermit_context_t* ctx, char* network_interface_name);
 
+void
+kermit_context_destroy(kermit_context_t* ctx);
+
+static inline void
+increment_send_sequence(kermit_context_t* ctx) {
+    ctx->send_seq = (ctx->send_seq + 1) % 32;
+}
+
+static inline void
+increment_recv_sequence(kermit_context_t* ctx) {
+    ctx->recv_seq = (ctx->recv_seq + 1) % 32;
+}
+
 bool
 is_crc_correct(kermit_message_t msg);
 
 u8
 crc8(const void* mem, usize length);
-
-i32
-create_raw_socket(char* network_interface_name);
 
 isize
 send_packet(i32 socket_fd, const kermit_message_t pkt);
@@ -140,6 +151,9 @@ send_move(kermit_context_t* ctx, u8 direction);
 
 void
 send_initialization(kermit_context_t* ctx);
+
+void
+handshake(kermit_context_t* ctx);
 
 /* Funções para depuração */
 char*
