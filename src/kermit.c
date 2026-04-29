@@ -301,6 +301,41 @@ send_error(kermit_context_t* ctx, u8 error_type) {
     send_packet(ctx->socket_fd, error);
 }
 
+u8
+recv_expected(kermit_context_t* ctx, u8* expected, usize len, time_t timeout) {
+    i8 attempt = 1;
+    while (attempt <= MAX_RETRIES) {
+        NEW_PACKET(msg);
+        if (receive_packet(ctx->socket_fd, msg, timeout) == -1) {
+            log_debug("[recv_expected] Timeout (attempt %d/%d, waited %ld "
+                      "seconds)",
+                      attempt,
+                      MAX_RETRIES,
+                      timeout / 1000);
+            attempt++;
+            timeout *= 2;
+            continue;
+        }
+
+        if (!is_crc_correct(msg)) {
+            send_nack(ctx);
+            continue;
+        }
+
+        if (KERMIT_GET_SEQ(msg) != ctx->recv_seq) {
+            continue;
+        }
+
+        u8 type = KERMIT_GET_TYPE(msg);
+        for (usize i = 0; i < len; i++) {
+            if (type == expected[i]) {
+                return type;
+            }
+        }
+    }
+    return 255; // Ver depois o que fazer aqui
+}
+
 char*
 type_to_string(u8 type) {
     switch (type) {

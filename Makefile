@@ -1,4 +1,7 @@
-CFLAGS = -Wall -Wextra -Werror -pedantic --std=c99 -Wno-packed-bitfield-compat -Wno-unused-function -Wno-unused-parameter
+CFLAGS = -Wall -Wextra -Werror -pedantic --std=c99 \
+			 -Wno-packed-bitfield-compat \
+			 -Wno-unused-function \
+			 -Wno-unused-parameter
 BUILD_DIR = build
 BIN_DIR = bin
 SRC_DIR = src

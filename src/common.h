@@ -2,12 +2,15 @@
 #define __COMMON__
 
 #include <stdarg.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/time.h>
 #include <sys/types.h>
+#include <termios.h>
 #include <time.h>
+#include <unistd.h>
 
 #define COLOR_RESET "\033[0m"
 #define COLOR_WHITE "\x1B[37m"
@@ -28,6 +31,14 @@ typedef ssize_t  isize;
 typedef unsigned char uchar;
 
 typedef u8 kermit_message_t[36];
+
+/**
+ * Vetor 2D.
+ */
+typedef struct vec2_t {
+    i64 x;
+    i64 y;
+} vec2_t;
 
 typedef enum {
     LOG_DEBUG,
@@ -82,5 +93,51 @@ timestamp() {
     gettimeofday(&tp, NULL);
     return tp.tv_sec * 1000 + tp.tv_usec / 1000;
 }
+
+static inline vec2_t
+vec2_add(vec2_t lhs, vec2_t rhs) {
+    return (vec2_t) {
+            .x = lhs.x + rhs.x,
+            .y = lhs.y + rhs.y,
+    };
+}
+
+static inline vec2_t
+vec2_sub(vec2_t lhs, vec2_t rhs) {
+    return (vec2_t) {
+            .x = lhs.x - rhs.x,
+            .y = lhs.y - rhs.y,
+    };
+}
+
+static inline bool
+vec2_equal(vec2_t lhs, vec2_t rhs) {
+    return lhs.x == rhs.x && lhs.y == rhs.y;
+}
+
+/**
+ * O modo canônico armazena, num buffer, a entrada do usuário e a processa
+ * somente após pressionar enter. Desativar esse modo permite que o terminal
+ * processe instataneamente a entrada. Além disso, também desabilita o echo do
+ * terminal.
+ */
+
+static struct termios old_terminal_config = {0};
+
+static void
+disable_canonical_terminal() {
+    struct termios new_terminal_config = {0};
+    tcgetattr(STDIN_FILENO, &old_terminal_config);
+    new_terminal_config = old_terminal_config;
+    new_terminal_config.c_lflag &= ~(ICANON | ECHO);
+    tcsetattr(STDIN_FILENO, TCSANOW, &new_terminal_config);
+}
+
+static inline void
+enable_canonical_terminal() {
+    tcsetattr(STDIN_FILENO, TCSANOW, &old_terminal_config);
+}
+
+/************************************************************/
 
 #endif // __COMMON__

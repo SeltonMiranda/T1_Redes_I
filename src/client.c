@@ -1,6 +1,6 @@
-#include "kermit.h"
+#include "game.h"
+
 #include <stdio.h>
-#include <unistd.h>
 
 int
 main(int argc, char* argv[]) {
@@ -15,14 +15,7 @@ main(int argc, char* argv[]) {
     log_debug("[client] Esperando por INITIALIZATION...");
     handshake(&ctx);
 
-    while (1) {
-        u8 direction = rand() % 4 + 10;
-        log_debug("Direção enviada: %s", type_to_string(direction));
-        send_move(&ctx, direction);
-        wait_ack_or_nack(&ctx);
-        increment_send_sequence(&ctx);
-        sleep(2);
-    }
+    game_client_run(&ctx);
 
     kermit_context_destroy(&ctx);
     return 0;

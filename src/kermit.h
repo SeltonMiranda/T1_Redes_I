@@ -32,21 +32,25 @@
 #define MSG_TOTAL_SIZE (36)
 
 /* Tipos de mensagems */
-#define MSG_ACK             (0)
-#define MSG_NACK            (1)
-#define MSG_VISUALIZATION   (2)
-#define MSG_INITIALIZATION  (3)
-#define MSG_DATA            (4)
-#define MSG_FILE_TYPE_TEXT  (5)
-#define MSG_FILE_TYPE_IMAGE (6)
-#define MSG_FILE_TYPE_VIDEO (7)
-#define MSG_MOVE_RIGHT      (10)
-#define MSG_MOVE_LEFT       (11)
-#define MSG_MOVE_UP         (12)
-#define MSG_MOVE_DOWN       (13)
-#define MSG_ERROR_WRITE     (14)
-#define MSG_ERROR_SPACE     (15)
-#define MSG_EOF             (16)
+#define MSG_ACK                 (0)
+#define MSG_NACK                (1)
+#define MSG_VISUALIZATION       (2)
+#define MSG_INITIALIZATION      (3)
+#define MSG_DATA                (4)
+#define MSG_FILE_TYPE_TEXT      (5)
+#define MSG_FILE_TYPE_IMAGE     (6)
+#define MSG_FILE_TYPE_VIDEO     (7)
+#define MSG_MOVE_RIGHT          (10)
+#define MSG_MOVE_LEFT           (11)
+#define MSG_MOVE_UP             (12)
+#define MSG_MOVE_DOWN           (13)
+#define MSG_ERROR_WRITE         (14)
+#define MSG_ERROR_SPACE         (15)
+#define MSG_EOF                 (16)
+#define MSG_VISUALIZATION_START (17)
+#define MSG_VISUALIZATION_END   (18)
+#define MSG_PLAYER              (19)
+#define MSG_ENTITY              (20)
 
 /* Defines para pegar campos da mensagem */
 #define KERMIT_GET_START(pkt) (pkt[0])
@@ -111,6 +115,14 @@ typedef struct kermit_context_t {
     kermit_message_t last_msg;
 } kermit_context_t;
 
+/*
+ ***********************************************************
+ *                                                         *
+ *                 funções públicas                        *
+ *                                                         *
+ ***********************************************************
+ */
+
 void
 kermit_context_init(kermit_context_t* ctx, char* network_interface_name);
 
@@ -155,12 +167,22 @@ void
 send_initialization(kermit_context_t* ctx);
 
 void
-handshake(kermit_context_t* ctx);
-
-void
 send_error(kermit_context_t* ctx, u8 error_type);
 
-/* Funções para depuração */
+void
+handshake(kermit_context_t* ctx);
+
+u8
+recv_expected(kermit_context_t* ctx, u8* expected, usize len, time_t timeout);
+
+/*
+ ***********************************************************
+ *                                                         *
+ *                        Depuração                        *
+ *                                                         *
+ ***********************************************************
+ */
+
 char*
 type_to_string(u8 type);
 
