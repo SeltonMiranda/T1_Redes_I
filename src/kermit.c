@@ -5,13 +5,9 @@
 #include <linux/if_packet.h>
 #include <net/ethernet.h>
 #include <net/if.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <sys/time.h>
-#include <time.h>
+#include <unistd.h>
 
-#define MAX_RETRIES \
-    (5) /* Tentativas totais que o socket espera para receber um frame */
+#define MAX_RETRIES    (7)    /* Tentativas para receber um frame */
 #define CRC_INIT_VALUE (0xFF) /* Valor inicial do crc. */
 
 static u8 const crc8x_table[] = {
@@ -38,13 +34,6 @@ static u8 const crc8x_table[] = {
         0x82, 0xb3, 0xe0, 0xd1, 0x46, 0x77, 0x24, 0x15, 0x3b, 0x0a, 0x59, 0x68,
         0xff, 0xce, 0x9d, 0xac};
 
-static time_t
-timestamp() {
-    struct timeval tp;
-    gettimeofday(&tp, NULL);
-    return tp.tv_sec * 1000 + tp.tv_usec / 1000;
-}
-
 static bool
 valid_packet(kermit_message_t pkt, isize bytes_received) {
     if (bytes_received <= 0) {
@@ -53,34 +42,7 @@ valid_packet(kermit_message_t pkt, isize bytes_received) {
     return KERMIT_GET_START(pkt) == KERMIT_MARK;
 }
 
-static bool
-is_crc_correct(kermit_message_t msg) {
-    return crc8(msg, sizeof(*msg) - 1) == KERMIT_GET_CRC(msg);
-}
-
-void
-kermit_context_init(kermit_context_t* ctx, char* network_interface_name) {
-    ctx->socket_fd = create_raw_socket(network_interface_name);
-    ctx->send_seq  = 0;
-    ctx->recv_seq  = 0;
-    memset(ctx->last_msg, 0, MSG_TOTAL_SIZE);
-}
-
-/* https://stackoverflow.com/questions/51752284/how-to-calculate-crc8-in-c */
-u8
-crc8(const void* mem, usize len) {
-    u8        crc  = CRC_INIT_VALUE;
-    const u8* data = mem;
-    if (data == NULL) {
-        return 0xff;
-    }
-    while (len--) {
-        crc = crc8x_table[crc ^ *data++];
-    }
-    return crc;
-}
-
-i32
+static i32
 create_raw_socket(char* network_interface_name) {
     // Cria arquivo para o socket sem qualquer protocolo
     i32 socket_fd = socket(AF_PACKET, SOCK_RAW, htons(ETH_P_ALL));
@@ -120,14 +82,36 @@ create_raw_socket(char* network_interface_name) {
     return socket_fd;
 }
 
-isize
-send_packet(i32 socket_fd, const kermit_message_t pkt) {
-    isize bytes_sent = send(socket_fd, &pkt, MSG_TOTAL_SIZE, 0);
-    if (bytes_sent == -1) {
-        fprintf(stderr, "Erro ao enviar pacote\n");
-        return -1;
+bool
+is_crc_correct(kermit_message_t msg) {
+    return crc8(msg, sizeof(*msg) - 1) == KERMIT_GET_CRC(msg);
+}
+
+void
+kermit_context_init(kermit_context_t* ctx, char* network_interface_name) {
+    ctx->socket_fd = create_raw_socket(network_interface_name);
+    ctx->send_seq  = 0;
+    ctx->recv_seq  = 0;
+    memset(ctx->last_msg, 0, MSG_TOTAL_SIZE);
+}
+
+void
+kermit_context_destroy(kermit_context_t* ctx) {
+    close(ctx->socket_fd);
+}
+
+/* https://stackoverflow.com/questions/51752284/how-to-calculate-crc8-in-c */
+u8
+crc8(const void* mem, usize len) {
+    u8        crc  = CRC_INIT_VALUE;
+    const u8* data = mem;
+    if (data == NULL) {
+        return crc;
     }
-    return 0;
+    while (len--) {
+        crc = crc8x_table[crc ^ *data++];
+    }
+    return crc;
 }
 
 isize
@@ -140,21 +124,54 @@ receive_packet(i32 socket_fd, kermit_message_t pkt, time_t timeoutMillis) {
                SO_RCVTIMEO,
                (char*) &timeout,
                sizeof(timeout));
-    isize bytes_received;
     do {
-        bytes_received = recv(socket_fd, pkt, MSG_TOTAL_SIZE, 0);
-        if (valid_packet(pkt, bytes_received)) {
-            return bytes_received;
+        u8    buf[MSG_TOTAL_SIZE * 2];
+        isize bytes_received = recv(socket_fd, buf, sizeof(buf), 0);
+        if (bytes_received <= 0) {
+            continue;
+        }
+
+        // Fazendo unstuff da mensagem
+        isize i    = 0;
+        isize reci = 0;
+        while (reci < bytes_received && i < MSG_TOTAL_SIZE) {
+            pkt[i] = buf[reci];
+            if (buf[reci] == 0x88 || buf[reci] == 0x81) {
+                reci += 1;
+            }
+            reci += 1;
+            i += 1;
+        }
+
+        if (valid_packet(pkt, i)) {
+            return i;
         }
     } while (timestamp() - start <= timeoutMillis);
     return -1;
+}
+
+isize
+send_packet(i32 socket_fd, const kermit_message_t pkt) {
+    u8    buf[MSG_TOTAL_SIZE * 2];
+    usize sendi = 0;
+
+    // Fazendo bit-stuffing da mensagem
+    for (usize i = 0; i < MSG_TOTAL_SIZE; i++) {
+        buf[sendi] = pkt[i];
+        if (pkt[i] == 0x88 || pkt[i] == 0x81) {
+            sendi++;
+            buf[sendi] = 0xff;
+        }
+        sendi++;
+    }
+    return send(socket_fd, buf, sendi, 0);
 }
 
 void
 wait_ack_or_nack(kermit_context_t* ctx) {
     NEW_PACKET(msg);
     u8     attempt = 1;
-    time_t timeout = 1000; // em millisegundos
+    time_t timeout = 2000; // em millisegundos
 
     while (attempt <= MAX_RETRIES) {
         if (receive_packet(ctx->socket_fd, msg, timeout) == -1) {
@@ -163,9 +180,8 @@ wait_ack_or_nack(kermit_context_t* ctx) {
                       attempt,
                       MAX_RETRIES,
                       timeout);
-            send_packet(ctx->socket_fd,
-                        ctx->last_msg); // aqui não estou checando o erro,
-                                        // vai ficar muito feio kkk
+            debug_packet_header(ctx->last_msg);
+            send_packet(ctx->socket_fd, ctx->last_msg);
             attempt++;
             timeout *= 2; // timeout com backoff exponencial
             continue;
@@ -191,9 +207,10 @@ wait_ack_or_nack(kermit_context_t* ctx) {
         if (KERMIT_GET_TYPE(msg) != MSG_ACK) {
             continue;
         }
+        increment_recv_sequence(ctx);
 
         log_debug("[wait_ack_or_nack] Recebido ACK");
-        ctx->recv_seq++;
+        debug_packet_header(msg);
         return;
     }
 
@@ -220,14 +237,61 @@ void
 send_move(kermit_context_t* ctx, u8 direction) {
     NEW_PACKET(move);
     BUILD_PACKET_NO_DATA(ctx->send_seq, direction, move);
+    COPY_PACKET(move, ctx->last_msg);
     send_packet(ctx->socket_fd, move);
+
+    debug_packet_header(move);
 }
 
 void
 send_initialization(kermit_context_t* ctx) {
     NEW_PACKET(init);
     BUILD_PACKET_NO_DATA(ctx->send_seq, MSG_INITIALIZATION, init);
+    COPY_PACKET(init, ctx->last_msg);
     send_packet(ctx->socket_fd, init);
+
+    debug_packet_header(init);
+}
+
+void
+handshake(kermit_context_t* ctx) {
+    NEW_PACKET(msg);
+    u8     attempt = 1;
+    time_t timeout = 2000;
+    while (attempt <= MAX_RETRIES) {
+        if (receive_packet(ctx->socket_fd, msg, timeout) == -1) {
+            log_debug(
+                    "[handshake] Timeout, esperando INITIALIZATION (tentativa "
+                    "%d/%d), esperou por %ld segundos\n",
+                    attempt,
+                    5,
+                    timeout / 1000);
+            attempt++;
+            timeout *= 2;
+            continue;
+        }
+
+        if (!is_crc_correct(msg)) {
+            continue;
+        }
+
+        if (KERMIT_GET_SEQ(msg) != ctx->recv_seq) {
+            continue;
+        }
+
+        if (KERMIT_GET_TYPE(msg) != MSG_INITIALIZATION) {
+            continue;
+        }
+        debug_packet_header(msg);
+
+        increment_recv_sequence(ctx);
+        send_ack(ctx);
+        increment_send_sequence(ctx);
+        return;
+    }
+    log_panic("ERRO! Não foi possível estabelecer a conexão, TIMEOUT após %d "
+              "tentativas",
+              MAX_RETRIES);
 }
 
 void
@@ -270,4 +334,11 @@ debug_packet_header(kermit_message_t pkt) {
               KERMIT_GET_SEQ(pkt),
               type_to_string(KERMIT_GET_TYPE(pkt)),
               KERMIT_GET_CRC(pkt));
+}
+
+void
+debug_kermit_context(kermit_context_t* ctx) {
+    printf("send_seq: %" PRIu8 "\n", ctx->send_seq);
+    printf("recv_seq: %" PRIu8 "\n", ctx->recv_seq);
+    debug_packet_header(ctx->last_msg);
 }
