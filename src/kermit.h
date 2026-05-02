@@ -152,6 +152,12 @@ void
 send_move(kermit_context_t* ctx, u8 direction);
 
 void
+send_file_text(kermit_context_t* ctx, const u8* file_path);
+
+void
+send_eof(kermit_context_t* ctx);
+
+void
 send_initialization(kermit_context_t* ctx);
 
 void

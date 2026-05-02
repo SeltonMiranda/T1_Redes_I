@@ -244,6 +244,40 @@ send_move(kermit_context_t* ctx, u8 direction) {
 }
 
 void
+send_file_text(kermit_context_t* ctx, const u8* file_path) {
+    FILE* file = fopen((const u8*) file_path, "rb");
+    if (file == NULL) {
+        log_panic("Erro ao abrir o arquivo: %s\n", file_path);
+        return;
+    }
+
+    u8    buffer[MSG_DATA_SIZE];
+    usize bytes_read;
+    while ((bytes_read = fread(buffer, 1, sizeof(buffer), file)) > 0) {
+        NEW_PACKET(data);
+        BUILD_PACKET_DATA(
+                bytes_read, ctx->send_seq, MSG_FILE_TYPE_TEXT, buffer, data);
+        COPY_PACKET(data, ctx->last_msg);
+        send_packet(ctx->socket_fd, data);
+        wait_ack_or_nack(ctx);
+        increment_send_sequence(ctx);
+    }
+
+    send_eof(ctx);
+    fclose(file);
+}
+
+void
+send_eof(kermit_context_t* ctx) {
+    NEW_PACKET(eof);
+    BUILD_PACKET_NO_DATA(ctx->send_seq, MSG_EOF, eof);
+    COPY_PACKET(eof, ctx->last_msg);
+    send_packet(ctx->socket_fd, eof);
+
+    debug_packet_header(eof);
+}
+
+void
 send_initialization(kermit_context_t* ctx) {
     NEW_PACKET(init);
     BUILD_PACKET_NO_DATA(ctx->send_seq, MSG_INITIALIZATION, init);
