@@ -167,7 +167,7 @@ send_packet(i32 socket_fd, const kermit_message_t pkt) {
     return send(socket_fd, buf, sendi, 0);
 }
 
-void
+bool
 wait_ack_or_nack(kermit_context_t* ctx) {
     NEW_PACKET(msg);
     u8     attempt = 1;
@@ -211,12 +211,13 @@ wait_ack_or_nack(kermit_context_t* ctx) {
 
         log_debug("[wait_ack_or_nack] Recebido ACK");
         debug_packet_header(msg);
-        return;
+        return true;
     }
 
     // Precisamos saber como vamos tratar isso daqui depois
     log_panic("[wait_ack_or_nack] Conexão encerrada após %d tentativas\n",
               MAX_RETRIES);
+    return false;
 }
 
 void
@@ -244,7 +245,7 @@ send_move(kermit_context_t* ctx, u8 direction) {
 }
 
 void
-send_file_text(kermit_context_t* ctx, const u8* file_path) {
+send_file(kermit_context_t* ctx, const u8* file_path, u8 file_type) {
     FILE* file = fopen((const u8*) file_path, "rb");
     if (file == NULL) {
         log_panic("Erro ao abrir o arquivo: %s\n", file_path);
@@ -256,10 +257,12 @@ send_file_text(kermit_context_t* ctx, const u8* file_path) {
     while ((bytes_read = fread(buffer, 1, sizeof(buffer), file)) > 0) {
         NEW_PACKET(data);
         BUILD_PACKET_DATA(
-                bytes_read, ctx->send_seq, MSG_FILE_TYPE_TEXT, buffer, data);
+                bytes_read, ctx->send_seq, file_type, buffer, data);
         COPY_PACKET(data, ctx->last_msg);
         send_packet(ctx->socket_fd, data);
-        wait_ack_or_nack(ctx);
+        if (!wait_ack_or_nack(ctx)) {
+            return;
+        }
         increment_send_sequence(ctx);
     }
 

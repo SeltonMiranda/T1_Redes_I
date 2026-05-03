@@ -19,7 +19,9 @@ main(int argc, char* argv[]) {
         u8 direction = rand() % 4 + 10;
         log_debug("Direção enviada: %s", type_to_string(direction));
         send_move(&ctx, direction);
-        wait_ack_or_nack(&ctx);
+        if (!wait_ack_or_nack(&ctx)) {
+            return 1;
+        }
         increment_send_sequence(&ctx);
         sleep(2);
     }

@@ -139,7 +139,7 @@ send_packet(i32 socket_fd, const kermit_message_t pkt);
 isize
 receive_packet(i32 socket_fd, kermit_message_t pkt, time_t timeoutMillis);
 
-void
+bool
 wait_ack_or_nack(kermit_context_t* ctx);
 
 void
@@ -152,7 +152,7 @@ void
 send_move(kermit_context_t* ctx, u8 direction);
 
 void
-send_file_text(kermit_context_t* ctx, const u8* file_path);
+send_file(kermit_context_t* ctx, const u8* file_path, u8 file_type);
 
 void
 send_eof(kermit_context_t* ctx);

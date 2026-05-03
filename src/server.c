@@ -12,7 +12,9 @@ main(int argc, char* argv[]) {
 
     /* Aqui deve ser um loop será? */
     send_initialization(&ctx);
-    wait_ack_or_nack(&ctx);
+    if (!wait_ack_or_nack(&ctx)) {
+        return 1;
+    }
     increment_send_sequence(&ctx);
 
     NEW_PACKET(msg);
