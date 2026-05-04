@@ -16,9 +16,7 @@ main(int argc, char* argv[]) {
     handshake(&ctx);
 
     while (1) {
-        receive_file(&ctx,
-                     (const u8*) "/home/gabriel/Área de "
-                                 "Trabalho/Redes/trab1/T1_Redes_I/RECEIVE");
+        receive_file(&ctx, (const u8*) "RECEIVE");
     }
 
     kermit_context_destroy(&ctx);

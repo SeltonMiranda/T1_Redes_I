@@ -17,11 +17,7 @@ main(int argc, char* argv[]) {
     }
     increment_send_sequence(&ctx);
 
-    send_file(&ctx,
-              (const u8*) "/home/gabriel/Área de "
-                          "Trabalho/Redes/trab1/T1_Redes_I/SEND/1.txt",
-              MSG_FILE_TYPE_TEXT,
-              '1');
+    send_file(&ctx, (const u8*) "SEND/1.txt", MSG_FILE_TYPE_TEXT, '1');
     kermit_context_destroy(&ctx);
     return 0;
 }

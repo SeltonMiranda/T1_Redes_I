@@ -297,6 +297,8 @@ send_file(kermit_context_t* ctx,
     BUILD_PACKET_DATA(data_size, ctx->send_seq, file_type, data, file_info);
     COPY_PACKET(file_info, ctx->last_msg);
     send_packet(ctx->socket_fd, file_info);
+    /* Aqui o server deveria verificar se recebeu um erro ack ou nack */
+    /* Lembrar de resolver isso depois */
     if (!wait_ack_or_nack(ctx)) {
         fclose(file);
         return;
@@ -369,12 +371,18 @@ receive_file(kermit_context_t* ctx, const u8* save_path) {
             continue;
         }
 
+        if (KERMIT_GET_SEQ(pkt) != ctx->recv_seq) {
+            continue;
+        }
+
         if (KERMIT_GET_TYPE(pkt) == MSG_EOF) {
             if (file != NULL) {
                 fclose(file);
                 file = NULL;
             }
+            increment_recv_sequence(ctx);
             send_ack(ctx);
+            increment_send_sequence(ctx);
             break;
         }
 
@@ -421,6 +429,7 @@ receive_file(kermit_context_t* ctx, const u8* save_path) {
                 return;
             }
 
+            increment_recv_sequence(ctx);
             send_ack(ctx);
             increment_send_sequence(ctx);
             continue;
@@ -430,12 +439,12 @@ receive_file(kermit_context_t* ctx, const u8* save_path) {
             fwrite(KERMIT_GET_DATA(pkt), 1, KERMIT_GET_SIZE(pkt), file);
             timeout = 10000; // resetando timeout para o próximo pacote
             attempt = 1;     // resetando tentativas para o próximo pacote
+            increment_recv_sequence(ctx);
             send_ack(ctx);
             increment_send_sequence(ctx);
         }
 
         else {
-            send_nack(ctx);
             continue;
         }
     }
