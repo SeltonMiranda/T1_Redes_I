@@ -50,11 +50,11 @@ typedef struct ghost_t {
      * (esquerda) 3     1 (direita)
      *             \   /
      *               2 (baixo)
-     * Cada fantasma tem uma lógica de movimentação, começando do 0:
-     * GREEN  -> Sentido horário
-     * BLUE   -> Sentido anti-horário
+     * O que usei: Cada fantasma tem uma lógica de movimentação, começando do 0:
+     * GREEN  -> Alterna direita e esquerda a cada decisão que deve tomar
+     * BLUE   -> Regra da mão direita
      * RED    -> Regra da mão esquerda
-     * Yellow -> Regra da mão direita
+     * YELLOW -> Aleatório
      *
      */
     u8 direction;
@@ -71,14 +71,15 @@ typedef struct game_t {
 } game_t;
 
 typedef struct render_buffer {
-    vec2_t player_position;
-    vec2_t window_start, window_end; /* Janela de visão do jogador */
-    vec2_t entities[MAX_ENTITIES];
-    char   entity_type[MAX_ENTITIES];
-    usize  entity_count;
-    char   tiles[2048]; /* buffer com tamanho para teste por enquanto */
-    usize  tile_count;
-    u8     radius;
+    vec2_t player_position;           /* Posição absoluta do jogador */
+    vec2_t window_start, window_end;  /* Janela de visão do jogador */
+    vec2_t entities[MAX_ENTITIES];    /* Posições absolutas das entidades */
+    char   entity_type[MAX_ENTITIES]; /* Tipo ('P', '1', ...) das entidades */
+    usize  entity_count; /* Quantidade de entidades que vieram na mensagem */
+    char   tiles[2048];  /* buffer com tamanho para teste por enquanto, deve ser
+                            mallocado */
+    usize tile_count;    /* Tamanho da janela (width * height) */
+    u8    radius;        /* Notei que não precisa disso, remover depois */
 } render_buffer_t;
 
 /*

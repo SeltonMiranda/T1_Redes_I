@@ -7,6 +7,17 @@
  * - Enviar/receber arquivo
  * - O que fazer na perda de conexão entre cliente e servidor
  * - Outras coisas que eu não lembro
+ *
+ * Como testar:
+ * 1. Na raiz do projeto, digite: make
+ * 2. Entre no modo superusuário, digitando: sudo su
+ * 3. rode o script: ./scripts/test_env.sh
+ * 4. em dois terminais separados:
+ *      ./scripts/run_server.sh e ./scripts/run_client.sh
+ *
+ * Caso queira ver o debug:
+ * 1.faça: make clean, depois: make debug
+ * 2.refaça o passo 2 acima até o 4.
  */
 
 #include "game.h"
@@ -52,14 +63,21 @@ typedef enum direction_t {
     DIRECTION_COUNT
 } direction_t;
 
-typedef enum { TILE_EMPTY, TILE_WALL, TILE_PLAYER, TILE_GHOST } tile_type_t;
+typedef enum {
+    TILE_EMPTY,
+    TILE_WALL,
+    TILE_PLAYER,
+    TILE_GHOST,
+} tile_type_t;
 
-static tile_type_t tile_table[ASCII_COUNT] = {['X'] = TILE_WALL,
-                                              ['P'] = TILE_PLAYER,
-                                              ['R'] = TILE_GHOST,
-                                              ['B'] = TILE_GHOST,
-                                              ['G'] = TILE_GHOST,
-                                              ['Y'] = TILE_GHOST};
+static tile_type_t tile_table[ASCII_COUNT] = {
+        ['X'] = TILE_WALL,
+        ['P'] = TILE_PLAYER,
+        ['R'] = TILE_GHOST,
+        ['B'] = TILE_GHOST,
+        ['G'] = TILE_GHOST,
+        ['Y'] = TILE_GHOST,
+};
 
 static const vec2_t directions[DIRECTION_COUNT] = {
         [UP]    = {.x = 0, .y = -1},
@@ -68,12 +86,7 @@ static const vec2_t directions[DIRECTION_COUNT] = {
         [LEFT]  = {.x = -1, .y = 0},
 };
 
-/**
- * A primeira posição é NULL pois teria que fazer conta com os indíces e
- * eu achei mais fácil assim.
- */
-static char* objects[OBJECTS_COUNT + 1] = {
-        NULL,
+static char* objects[OBJECTS_COUNT] = {
         "assets/objects/1.txt",
         "assets/objects/2.txt",
         "assets/objects/3.jpg",
@@ -255,7 +268,7 @@ pellets_init(pellet_t* pellets, map_t* map) {
         pellet->position.x = x;
         pellet->position.y = y;
         pellet->found      = false;
-        pellet->file_name  = objects[i + 1];
+        pellet->file_name  = objects[i];
     }
 }
 
@@ -264,8 +277,8 @@ pellets_init(pellet_t* pellets, map_t* map) {
  * - Movimentação do fantasma verde (não entendi a especificação do trabalho)
  * - detectar colisões entre fantasmas e jogador
  *
- * ideia melhor -> cada fantasma tem uma função de comportamento,
- * com uma lookup table de funções
+ * ideia melhor para refatoração -> cada fantasma tem uma função de
+ * comportamento, com uma lookup table de ponteiros para funções.
  */
 static void
 update_ghosts(map_t* map, ghost_t* ghosts) {
@@ -280,7 +293,7 @@ update_ghosts(map_t* map, ghost_t* ghosts) {
 
             if (!is_wall) {
                 g->position = new_position;
-            } else {
+            } else { /* Se bateu na parede muda de direção */
                 u8 dir       = (g->direction + 1) % DIRECTION_COUNT;
                 g->direction = dir;
             }
@@ -293,7 +306,7 @@ update_ghosts(map_t* map, ghost_t* ghosts) {
 
             if (!is_wall) {
                 g->position = new_position;
-            } else {
+            } else { /* Se bateu na parede muda de direção */
                 u8 dir = (g->direction + DIRECTION_COUNT - 1) % DIRECTION_COUNT;
                 g->direction = dir;
             }
@@ -335,12 +348,14 @@ update_player(map_t* map, player_t* player, u8 type) {
 
     char c       = map->board[new_position.y][new_position.x];
     bool is_wall = get_tile_type(c) == TILE_WALL ? true : false;
-    if (!is_wall) {
-        player->position = new_position;
-        player->steps++;
-        u8 radius      = CALCULATE_PLAYER_RADIUS(player->steps);
-        player->radius = CLAMP(radius, 1, map->width);
+    if (is_wall) { /* Se for parede não atualiza steps */
+        return;
     }
+
+    player->position = new_position;
+    player->steps++;
+    u8 radius      = CALCULATE_PLAYER_RADIUS(player->steps);
+    player->radius = CLAMP(radius, 1, map->width);
 }
 
 /**
@@ -428,7 +443,7 @@ recv_visualization(kermit_context_t* ctx, render_buffer_t* buf) {
 
 /**
  * Renderiza o campo de visão do jogador no cliente.
- * Eu deveria ter feito a função de um jeito que ela sobrescrevesse os
+ * Eu deveria ter feito a função de um jeito que ela sobrescrevesse (overlay) os
  * símbolos na tela. Da maneira que está, talvez seja complicada
  * de compreender.
  */
@@ -437,6 +452,15 @@ render(render_buffer_t* buf) {
     vec2_t window = vec2_sub(buf->window_end, buf->window_start);
     CLEAR_SCREEN;
 
+    /**
+     * No buffer 'tiles', os dados começam na posição zero, por isso precisamos
+     * de dx e dy (leia-se delta x e delta y). Para desenharmos o player e as
+     * entidades, precisamos saber a posição absoluta (o cálculo do x e y), uma
+     * vez que o cliente recebe as posições absolutas das entidades/player.
+     *
+     * Dessa forma, usa-se dx e dy para acessar o elemento correto no buffer
+     * 'tiles' e as variáveis x,y para verificar se há um player/entidade.
+     */
     for (i64 dy = 0; dy < window.y + 1; dy++) {
         i64 y = buf->window_start.y + dy;
 
@@ -479,6 +503,10 @@ render(render_buffer_t* buf) {
  ***********************************************************
  */
 
+/**
+ * Inicializa o jogo no servidor. Manda MSG_INITIALIZATION até o cliente
+ * fazer o handshake.
+ */
 void
 game_init(game_t* game) {
     kermit_context_init(&game->ctx, game->network_interface_name);
@@ -526,6 +554,9 @@ game_client_run(kermit_context_t* ctx) {
     enable_canonical_terminal();
 }
 
+/**
+ * Loop do jogo no servidor. Espera por mensagens de movimento.
+ */
 void
 game_server_run(game_t* game) {
     disable_canonical_terminal();
@@ -658,6 +689,7 @@ game_send_visualization(game_t* game) {
             for (i64 x = window_start.x; x <= window_end.x; x++) {
                 buf[buf_len++] = map->board[y][x];
 
+                /* Se preencheu toda a mensagem, envia */
                 if (buf_len == MSG_DATA_SIZE) {
                     NEW_PACKET(pkt);
                     BUILD_PACKET_DATA(MSG_DATA_SIZE,
@@ -728,7 +760,7 @@ game_send_visualization(game_t* game) {
         u8 count              = 0;
         u8 r                  = player->radius;
 
-        // byte 0 = quantidade de entidades
+        // byte 0 reservado para quantidade de entidades
         usize buf_len = 1;
 
         static const char ghost_chars[] = {
@@ -743,6 +775,7 @@ game_send_visualization(game_t* game) {
             i64 dx = g->position.x - player->position.x;
             i64 dy = g->position.y - player->position.y;
 
+            /* Verifica se a entidade está dentro da janela do player */
             if (dx < -r || dx > r || dy < -r || dy > r) {
                 continue;
             }
@@ -756,9 +789,11 @@ game_send_visualization(game_t* game) {
             count++;
         }
 
-        // -------------------------
-        // Pastilhas
-        // -------------------------
+        /**
+         * -------------------------
+         * Pastilhas
+         * -------------------------
+         */
         for (usize i = 0; i < PELLETS_COUNT; i++) {
             pellet_t* pl = &game->pellets[i];
 
@@ -769,6 +804,7 @@ game_send_visualization(game_t* game) {
             i64 dx = pl->position.x - player->position.x;
             i64 dy = pl->position.y - player->position.y;
 
+            /* Verifica se a entidade está dentro da janela do player */
             if (dx < -r || dx > r || dy < -r || dy > r) {
                 continue;
             }
