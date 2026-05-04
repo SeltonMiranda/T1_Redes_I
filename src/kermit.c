@@ -171,7 +171,7 @@ bool
 wait_ack_or_nack(kermit_context_t* ctx) {
     NEW_PACKET(msg);
     u8     attempt = 1;
-    time_t timeout = 2000; // em millisegundos
+    time_t timeout = 10000; // em millisegundos
 
     while (attempt <= MAX_RETRIES) {
         if (receive_packet(ctx->socket_fd, msg, timeout) == -1) {
@@ -186,6 +186,9 @@ wait_ack_or_nack(kermit_context_t* ctx) {
             timeout *= 2; // timeout com backoff exponencial
             continue;
         }
+
+        log_debug("[wait_ack_or_nack] Pacote recebido:");
+        debug_packet_header(msg);
 
         if (!is_crc_correct(msg)) { // não sei se aqui conta como uma tentativa,
                                     // perguntar
@@ -244,30 +247,198 @@ send_move(kermit_context_t* ctx, u8 direction) {
     debug_packet_header(move);
 }
 
+off_t
+get_file_size(const u8* file_path) {
+    struct stat st;
+    if (stat((const char*) file_path, &st) == -1) {
+        log_panic("Erro ao obter o tamanho do arquivo: %s\n", file_path);
+    }
+    return st.st_size;
+}
+
+int
+has_enough_space(const char* path, off_t file_size) {
+    struct statvfs fs;
+
+    if (statvfs(path, &fs) != 0) {
+        perror("statvfs");
+        return 0;
+    }
+
+    unsigned long long free_bytes =
+            (unsigned long long) fs.f_bavail * fs.f_frsize;
+
+    return free_bytes >= (unsigned long long) file_size;
+}
+
+int
+can_write(const char* path) {
+    return access(path, W_OK) == 0;
+}
+
 void
-send_file(kermit_context_t* ctx, const u8* file_path, u8 file_type) {
-    FILE* file = fopen((const u8*) file_path, "rb");
+send_file(kermit_context_t* ctx,
+          const u8*         file_path,
+          u8                file_type,
+          char              file_name) {
+    FILE* file = fopen((const char*) file_path, "rb");
     if (file == NULL) {
         log_panic("Erro ao abrir o arquivo: %s\n", file_path);
         return;
     }
 
-    u8    buffer[MSG_DATA_SIZE];
-    usize bytes_read;
-    while ((bytes_read = fread(buffer, 1, sizeof(buffer), file)) > 0) {
-        NEW_PACKET(data);
-        BUILD_PACKET_DATA(
-                bytes_read, ctx->send_seq, file_type, buffer, data);
-        COPY_PACKET(data, ctx->last_msg);
-        send_packet(ctx->socket_fd, data);
-        if (!wait_ack_or_nack(ctx)) {
-            return;
+    NEW_PACKET(file_info);
+    off_t file_size           = get_file_size(file_path);
+    char  data[MSG_DATA_SIZE] = {0};
+
+    snprintf(data, sizeof(data), "%c-%ld", file_name, (u64) file_size);
+    usize data_size = strlen(data);
+
+    BUILD_PACKET_DATA(data_size, ctx->send_seq, file_type, data, file_info);
+    COPY_PACKET(file_info, ctx->last_msg);
+    send_packet(ctx->socket_fd, file_info);
+    if (!wait_ack_or_nack(ctx)) {
+        fclose(file);
+        return;
+    }
+    increment_send_sequence(ctx);
+
+    u8    bucket[BUCKET_SIZE];
+    usize bytes_in_bucket;
+
+    while ((bytes_in_bucket = fread(bucket, 1, sizeof(bucket), file)) > 0) {
+        usize offset = 0;
+
+        while (offset < bytes_in_bucket) {
+            usize chunk_size = bytes_in_bucket - offset;
+
+            if (chunk_size > MSG_DATA_SIZE)
+                chunk_size = MSG_DATA_SIZE;
+
+            NEW_PACKET(pkt);
+
+            BUILD_PACKET_DATA(
+                    chunk_size, ctx->send_seq, MSG_DATA, bucket + offset, pkt);
+
+            COPY_PACKET(pkt, ctx->last_msg);
+            send_packet(ctx->socket_fd, pkt);
+
+            if (!wait_ack_or_nack(ctx)) {
+                fclose(file);
+                return;
+            }
+
+            increment_send_sequence(ctx);
+            log_debug("[send_file] Pacote de dados enviado:");
+            debug_packet_header(pkt);
+            offset += chunk_size;
         }
-        increment_send_sequence(ctx);
     }
 
     send_eof(ctx);
+    wait_ack_or_nack(ctx);
+    increment_send_sequence(ctx);
     fclose(file);
+}
+
+void
+receive_file(kermit_context_t* ctx, const u8* save_path) {
+    FILE* file = NULL;
+
+    NEW_PACKET(pkt);
+    u8     attempt = 1;
+    time_t timeout = 10000; // em millisegundos
+
+    while (attempt <= MAX_RETRIES) {
+        if (receive_packet(ctx->socket_fd, pkt, timeout) == -1) {
+            log_debug("[receive_file] Timeout, retransmitindo (tentativa "
+                      "%d/%d, esperou por %ld ms\n",
+                      attempt,
+                      MAX_RETRIES,
+                      timeout);
+            attempt++;
+            timeout *= 2; // timeout com backoff exponencial
+            continue;
+        }
+
+        log_debug("[receive_file] Pacote recebido:");
+        debug_packet_header(pkt);
+
+        if (!is_crc_correct(pkt)) {
+            send_nack(ctx);
+            continue;
+        }
+
+        if (KERMIT_GET_TYPE(pkt) == MSG_EOF) {
+            if (file != NULL) {
+                fclose(file);
+                file = NULL;
+            }
+            send_ack(ctx);
+            break;
+        }
+
+        else if (KERMIT_GET_TYPE(pkt) == MSG_FILE_TYPE_TEXT ||
+                 KERMIT_GET_TYPE(pkt) == MSG_FILE_TYPE_IMAGE ||
+                 KERMIT_GET_TYPE(pkt) == MSG_FILE_TYPE_VIDEO) {
+            char data[MSG_DATA_SIZE];
+            memcpy(data, KERMIT_GET_DATA(pkt), KERMIT_GET_SIZE(pkt));
+            data[KERMIT_GET_SIZE(pkt)] = '\0';
+
+            char* file_name = strtok(data, "-");
+            char* file_size = strtok(NULL, "-");
+
+            if (!has_enough_space((const char*) save_path, atoll(file_size))) {
+                log_panic("Não há espaço suficiente para salvar o arquivo\n");
+                send_error(ctx, MSG_ERROR_SPACE);
+                return;
+            }
+
+            if (!can_write((const char*) save_path)) {
+                log_panic("Não há permissão para escrever no diretório de "
+                          "destino\n");
+                send_error(ctx, MSG_ERROR_WRITE);
+                return;
+            }
+
+            char* file_extension;
+            switch (KERMIT_GET_TYPE(pkt)) {
+            case MSG_FILE_TYPE_TEXT:  file_extension = "txt"; break;
+            case MSG_FILE_TYPE_IMAGE: file_extension = "jpg"; break;
+            case MSG_FILE_TYPE_VIDEO: file_extension = "mp4"; break;
+            }
+            char file_path[256];
+            snprintf(file_path,
+                     sizeof(file_path),
+                     "%s/%s.%s",
+                     save_path,
+                     file_name,
+                     file_extension);
+
+            file = fopen(file_path, "wb");
+            if (file == NULL) {
+                log_panic("Erro ao criar o arquivo: %s\n", file_path);
+                return;
+            }
+
+            send_ack(ctx);
+            increment_send_sequence(ctx);
+            continue;
+        }
+
+        else if (KERMIT_GET_TYPE(pkt) == MSG_DATA) {
+            fwrite(KERMIT_GET_DATA(pkt), 1, KERMIT_GET_SIZE(pkt), file);
+            timeout = 10000; // resetando timeout para o próximo pacote
+            attempt = 1;     // resetando tentativas para o próximo pacote
+            send_ack(ctx);
+            increment_send_sequence(ctx);
+        }
+
+        else {
+            send_nack(ctx);
+            continue;
+        }
+    }
 }
 
 void
@@ -335,7 +506,10 @@ void
 send_error(kermit_context_t* ctx, u8 error_type) {
     NEW_PACKET(error);
     BUILD_PACKET_NO_DATA(ctx->send_seq, error_type, error);
+    COPY_PACKET(error, ctx->last_msg);
     send_packet(ctx->socket_fd, error);
+
+    debug_packet_header(error);
 }
 
 char*

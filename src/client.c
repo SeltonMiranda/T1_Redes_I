@@ -16,14 +16,9 @@ main(int argc, char* argv[]) {
     handshake(&ctx);
 
     while (1) {
-        u8 direction = rand() % 4 + 10;
-        log_debug("Direção enviada: %s", type_to_string(direction));
-        send_move(&ctx, direction);
-        if (!wait_ack_or_nack(&ctx)) {
-            return 1;
-        }
-        increment_send_sequence(&ctx);
-        sleep(2);
+        receive_file(&ctx,
+                     (const u8*) "/home/gabriel/Área de "
+                                 "Trabalho/Redes/trab1/T1_Redes_I/RECEIVE");
     }
 
     kermit_context_destroy(&ctx);

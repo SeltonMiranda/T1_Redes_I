@@ -17,33 +17,11 @@ main(int argc, char* argv[]) {
     }
     increment_send_sequence(&ctx);
 
-    NEW_PACKET(msg);
-    time_t timeout = 2000;
-    while (1) {
-        if (receive_packet(ctx.socket_fd, msg, timeout) < 0) {
-            continue;
-        }
-
-        if (!is_crc_correct(msg)) {
-            send_nack(&ctx);
-            continue;
-        }
-
-        if (KERMIT_GET_SEQ(msg) != ctx.recv_seq) {
-            continue;
-        }
-
-        if (KERMIT_GET_TYPE(msg) < 10 || KERMIT_GET_TYPE(msg) > 13) {
-            continue;
-        }
-        ctx.recv_seq = (ctx.recv_seq + 1) % 32;
-        send_ack(&ctx);
-        ctx.send_seq = (ctx.send_seq + 1) % 32;
-
-        log_debug("[server receive] Recebido move %s",
-                  type_to_string(KERMIT_GET_TYPE(msg)));
-        debug_packet_header(msg);
-    }
+    send_file(&ctx,
+              (const u8*) "/home/gabriel/Área de "
+                          "Trabalho/Redes/trab1/T1_Redes_I/SEND/1.txt",
+              MSG_FILE_TYPE_TEXT,
+              '1');
     kermit_context_destroy(&ctx);
     return 0;
 }
