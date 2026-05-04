@@ -12,10 +12,14 @@
 #include <time.h>
 #include <unistd.h>
 
-#define COLOR_RESET "\033[0m"
-#define COLOR_WHITE "\x1B[37m"
-#define COLOR_RED   "\x1B[31m"
-#define COLOR_GREEN "\x1B[32m"
+#define COLOR_RESET     "\033[0m"
+#define COLOR_WHITE     "\x1B[37m"
+#define COLOR_RED       "\x1B[31m"
+#define COLOR_GREEN     "\x1B[32m"
+#define COLOR_YELLOW    "\x1B[33m"
+#define COLOR_BLUE      "\x1B[34m"
+#define COLOR_DARK_GRAY "\033[90m"
+#define COLOR_CYAN      "\033[1;36m"
 
 typedef uint8_t  u8;
 typedef uint16_t u16;

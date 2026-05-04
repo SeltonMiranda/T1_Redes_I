@@ -18,6 +18,11 @@
  * Caso queira ver o debug:
  * 1.faça: make clean, depois: make debug
  * 2.refaça o passo 2 acima até o 4.
+ *
+ * obs: Se você fizer make enquanto está como superusuário,
+ * dependendo do seu editor de texto, ele pode bloquear o salvamento do
+ * arquivo, diante disso digite: 'sudo chown -R $USER:$USER .' na raíz
+ * do projeto.
  */
 
 #include "game.h"
@@ -470,7 +475,7 @@ render(render_buffer_t* buf) {
             /* Player */
             vec2_t p_position = buf->player_position;
             if (x == p_position.x && y == p_position.y) {
-                putchar('P');
+                printf(COLOR_WHITE "P" COLOR_RESET);
                 continue;
             }
 
@@ -479,7 +484,22 @@ render(render_buffer_t* buf) {
             for (usize i = 0; i < buf->entity_count; i++) {
                 vec2_t e_position = buf->entities[i];
                 if (x == e_position.x && y == e_position.y) {
-                    putchar(buf->entity_type[i]);
+                    char c = buf->entity_type[i];
+                    switch (c) {
+                    case 'R': printf(COLOR_RED "R" COLOR_RESET); break;
+                    case 'B': printf(COLOR_BLUE "B" COLOR_RESET); break;
+                    case 'Y': printf(COLOR_YELLOW "Y" COLOR_RESET); break;
+                    case 'G': printf(COLOR_GREEN "G" COLOR_RESET); break;
+                    case '1':
+                    case '2':
+                    case '3':
+                    case '4':
+                    case '5':
+                    case '6':
+                        printf(COLOR_CYAN "%d" COLOR_RESET, c - '0');
+                        break;
+                    default: break;
+                    }
                     found = true;
                     break;
                 }
@@ -489,7 +509,13 @@ render(render_buffer_t* buf) {
                 continue;
             }
 
-            putchar(buf->tiles[dy * (window.x + 1) + dx]);
+            char c = buf->tiles[dy * (window.x + 1) + dx];
+            if (c == '0') {
+                printf(COLOR_DARK_GRAY "0" COLOR_RESET);
+            } else if (c == 'X') {
+                printf(COLOR_WHITE "X" COLOR_RESET);
+            }
+            // putchar(buf->tiles[dy * (window.x + 1) + dx]);
         }
         putchar('\n');
     }
