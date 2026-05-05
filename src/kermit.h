@@ -5,6 +5,9 @@
 
 #include <stdbool.h>
 #include <string.h> // memcpy()
+#include <sys/stat.h>
+#include <sys/statvfs.h>
+#include <unistd.h>
 
 /**
  * Estrutura do frame kermit:
@@ -51,6 +54,9 @@
 #define MSG_VISUALIZATION_END   (18)
 #define MSG_PLAYER              (19)
 #define MSG_ENTITY              (20)
+
+/* Define para o tamanho do bucket usado como buffer para arquivos grandes*/
+#define BUCKET_SIZE (2048)
 
 /* Defines para pegar campos da mensagem */
 #define KERMIT_GET_START(pkt) (pkt[0])
@@ -151,7 +157,7 @@ send_packet(i32 socket_fd, const kermit_message_t pkt);
 isize
 receive_packet(i32 socket_fd, kermit_message_t pkt, time_t timeoutMillis);
 
-void
+bool
 wait_ack_or_nack(kermit_context_t* ctx);
 
 void
@@ -162,6 +168,18 @@ send_nack(kermit_context_t* ctx);
 
 void
 send_move(kermit_context_t* ctx, u8 direction);
+
+void
+send_file(kermit_context_t* ctx,
+          const u8*         file_path,
+          u8                file_type,
+          char              file_name);
+
+void
+receive_file(kermit_context_t* ctx, const u8* save_path);
+
+void
+send_eof(kermit_context_t* ctx);
 
 void
 send_initialization(kermit_context_t* ctx);
