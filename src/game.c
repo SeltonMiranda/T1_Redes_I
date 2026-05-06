@@ -91,13 +91,22 @@ static const vec2_t directions[DIRECTION_COUNT] = {
         [LEFT]  = {.x = -1, .y = 0},
 };
 
-static char* objects[OBJECTS_COUNT] = {
+static char* objects_path[OBJECTS_COUNT] = {
         "assets/objects/1.txt",
         "assets/objects/2.txt",
         "assets/objects/3.jpg",
         "assets/objects/4.jpg",
         "assets/objects/5.mp4",
         "assets/objects/6.mp4",
+};
+
+static const u8 file_type_to_msg[OBJECTS_COUNT] = {
+        [0] = MSG_FILE_TYPE_TEXT,
+        [1] = MSG_FILE_TYPE_TEXT,
+        [2] = MSG_FILE_TYPE_IMAGE,
+        [3] = MSG_FILE_TYPE_IMAGE,
+        [4] = MSG_FILE_TYPE_VIDEO,
+        [5] = MSG_FILE_TYPE_VIDEO,
 };
 
 static const u8 keyboardInput[ASCII_COUNT] = {
@@ -273,7 +282,7 @@ pellets_init(pellet_t* pellets, map_t* map) {
         pellet->position.x = x;
         pellet->position.y = y;
         pellet->found      = false;
-        pellet->file_name  = objects[i];
+        pellet->file_path  = objects_path[i];
     }
 }
 
@@ -569,9 +578,8 @@ game_client_run(kermit_context_t* ctx) {
 
         log_debug("Enviando mensagem: (%s) para o servidor",
                   type_to_string(movement));
-        /**
-         * receber o arquivo aqui
-         */
+
+        receive_file(ctx, "assets/recebidos/");
 
         recv_visualization(ctx, &buf);
         render(&buf);
@@ -607,9 +615,20 @@ game_server_run(game_t* game) {
 
         isize pellet_idx = has_found_any_pellet(&game->player, game->pellets);
         if (pellet_idx != -1) {
-            char* file = game->pellets[pellet_idx].file_name;
-            printf("achou arquivo %s\n", file ? file : "NULL");
-            // Enviar arquivo
+            char* file_path     = game->pellets[pellet_idx].file_path;
+            char  file_name[32] = {0};
+
+            log_debug("Achou arquivo %s", file_path);
+
+            sprintf(file_name, "%ld", pellet_idx + 1);
+            send_file(&game->ctx,
+                      file_path,
+                      file_type_to_msg[pellet_idx],
+                      file_name);
+        } else {
+            send_no_file(&game->ctx);
+            wait_ack_or_nack(&game->ctx);
+            increment_send_sequence(&game->ctx);
         }
 
         game_send_visualization(game);
@@ -923,7 +942,7 @@ debug_server_render(game_t* game) {
                 continue;
             }
 
-            printf("%c", map->board[y][x]);
+            printf("%c", map->board[y][x] == '0' ? ' ' : map->board[y][x]);
         }
         putchar('\n');
     }

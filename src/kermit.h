@@ -5,8 +5,6 @@
 
 #include <stdbool.h>
 #include <string.h> // memcpy()
-#include <sys/stat.h>
-#include <sys/statvfs.h>
 #include <unistd.h>
 
 /**
@@ -54,9 +52,7 @@
 #define MSG_VISUALIZATION_END   (18)
 #define MSG_PLAYER              (19)
 #define MSG_ENTITY              (20)
-
-/* Define para o tamanho do bucket usado como buffer para arquivos grandes*/
-#define BUCKET_SIZE (2048)
+#define MSG_NO_FILE             (21)
 
 /* Defines para pegar campos da mensagem */
 #define KERMIT_GET_START(pkt) (pkt[0])
@@ -170,15 +166,6 @@ void
 send_move(kermit_context_t* ctx, u8 direction);
 
 void
-send_file(kermit_context_t* ctx,
-          const u8*         file_path,
-          u8                file_type,
-          char              file_name);
-
-void
-receive_file(kermit_context_t* ctx, const u8* save_path);
-
-void
 send_eof(kermit_context_t* ctx);
 
 void
@@ -186,6 +173,18 @@ send_initialization(kermit_context_t* ctx);
 
 void
 send_error(kermit_context_t* ctx, u8 error_type);
+
+void
+send_no_file(kermit_context_t* ctx);
+
+void
+send_file(kermit_context_t* ctx,
+          char*             file_path,
+          u8                file_type,
+          char*             file_name);
+
+void
+receive_file(kermit_context_t* ctx, char* save_path);
 
 void
 handshake(kermit_context_t* ctx);

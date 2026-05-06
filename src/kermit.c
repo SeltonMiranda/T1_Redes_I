@@ -7,8 +7,13 @@
 #include <net/if.h>
 #include <unistd.h>
 
+#define KB(x) (x * 1024)
+
 #define MAX_RETRIES    (7)    /* Tentativas para receber um frame */
 #define CRC_INIT_VALUE (0xFF) /* Valor inicial do crc. */
+
+/* Define para o tamanho do bucket usado como buffer para arquivos grandes*/
+#define BUCKET_SIZE (KB(32))
 
 static u8 const crc8x_table[] = {
         0x00, 0x31, 0x62, 0x53, 0xc4, 0xf5, 0xa6, 0x97, 0xb9, 0x88, 0xdb, 0xea,
@@ -247,51 +252,50 @@ send_move(kermit_context_t* ctx, u8 direction) {
     debug_packet_header(move);
 }
 
-off_t
-get_file_size(const u8* file_path) {
-    struct stat st;
-    if (stat((const char*) file_path, &st) == -1) {
-        log_panic("Erro ao obter o tamanho do arquivo: %s\n", file_path);
-    }
-    return st.st_size;
+void
+send_eof(kermit_context_t* ctx) {
+    NEW_PACKET(eof);
+    BUILD_PACKET_NO_DATA(ctx->send_seq, MSG_EOF, eof);
+    COPY_PACKET(eof, ctx->last_msg);
+    send_packet(ctx->socket_fd, eof);
+
+    debug_packet_header(eof);
 }
 
-int
-has_enough_space(const char* path, off_t file_size) {
-    struct statvfs fs;
+void
+send_initialization(kermit_context_t* ctx) {
+    NEW_PACKET(init);
+    BUILD_PACKET_NO_DATA(ctx->send_seq, MSG_INITIALIZATION, init);
+    COPY_PACKET(init, ctx->last_msg);
+    send_packet(ctx->socket_fd, init);
 
-    if (statvfs(path, &fs) != 0) {
-        perror("statvfs");
-        return 0;
-    }
-
-    unsigned long long free_bytes =
-            (unsigned long long) fs.f_bavail * fs.f_frsize;
-
-    return free_bytes >= (unsigned long long) file_size;
+    debug_packet_header(init);
 }
 
-int
-can_write(const char* path) {
-    return access(path, W_OK) == 0;
+void
+send_no_file(kermit_context_t* ctx) {
+    NEW_PACKET(no_file);
+    BUILD_PACKET_NO_DATA(ctx->send_seq, MSG_NO_FILE, no_file);
+    COPY_PACKET(no_file, ctx->last_msg);
+    send_packet(ctx->socket_fd, no_file);
 }
 
 void
 send_file(kermit_context_t* ctx,
-          const u8*         file_path,
+          char*             file_path,
           u8                file_type,
-          char              file_name) {
-    FILE* file = fopen((const char*) file_path, "rb");
+          char*             file_name) {
+    FILE* file = fopen(file_path, "rb");
     if (file == NULL) {
         log_panic("Erro ao abrir o arquivo: %s\n", file_path);
         return;
     }
 
     NEW_PACKET(file_info);
-    off_t file_size           = get_file_size(file_path);
-    char  data[MSG_DATA_SIZE] = {0};
+    int64_t file_size           = get_file_size(file_path);
+    char    data[MSG_DATA_SIZE] = {0};
 
-    snprintf(data, sizeof(data), "%c-%ld", file_name, (u64) file_size);
+    snprintf(data, sizeof(data), "%s-%ld", file_name, (u64) file_size);
     usize data_size = strlen(data);
 
     BUILD_PACKET_DATA(data_size, ctx->send_seq, file_type, data, file_info);
@@ -344,12 +348,17 @@ send_file(kermit_context_t* ctx,
 }
 
 void
-receive_file(kermit_context_t* ctx, const u8* save_path) {
+receive_file(kermit_context_t* ctx, char* save_path) {
     FILE* file = NULL;
 
-    NEW_PACKET(pkt);
+    /**
+     * Colocando o timeout = 0 para saber se veio alguma mensagem do tipo
+     * MSG_FILE_TYPE_* dessa forma, não trava o jogo. Caso receba essa mensagem,
+     * redefine o timeout para 5 segundos.
+     */
+    time_t timeout = 1; // em millisegundos
     u8     attempt = 1;
-    time_t timeout = 10000; // em millisegundos
+    NEW_PACKET(pkt);
 
     while (attempt <= MAX_RETRIES) {
         if (receive_packet(ctx->socket_fd, pkt, timeout) == -1) {
@@ -375,6 +384,13 @@ receive_file(kermit_context_t* ctx, const u8* save_path) {
             continue;
         }
 
+        if (KERMIT_GET_TYPE(pkt) == MSG_NO_FILE) {
+            increment_recv_sequence(ctx);
+            send_ack(ctx);
+            increment_send_sequence(ctx);
+            return;
+        }
+
         if (KERMIT_GET_TYPE(pkt) == MSG_EOF) {
             if (file != NULL) {
                 fclose(file);
@@ -396,13 +412,15 @@ receive_file(kermit_context_t* ctx, const u8* save_path) {
             char* file_name = strtok(data, "-");
             char* file_size = strtok(NULL, "-");
 
-            if (!has_enough_space((const char*) save_path, atoll(file_size))) {
+            if (!has_enough_space(save_path, atoll(file_size))) {
                 log_panic("Não há espaço suficiente para salvar o arquivo\n");
-                send_error(ctx, MSG_ERROR_SPACE);
+                send_error(
+                        ctx,
+                        MSG_ERROR_SPACE); // perguntar se send_error espera ack
                 return;
             }
 
-            if (!can_write((const char*) save_path)) {
+            if (!can_write(save_path)) {
                 log_panic("Não há permissão para escrever no diretório de "
                           "destino\n");
                 send_error(ctx, MSG_ERROR_WRITE);
@@ -432,6 +450,8 @@ receive_file(kermit_context_t* ctx, const u8* save_path) {
             increment_recv_sequence(ctx);
             send_ack(ctx);
             increment_send_sequence(ctx);
+            timeout = 5000;
+            attempt = 1;
             continue;
         }
 
@@ -442,39 +462,19 @@ receive_file(kermit_context_t* ctx, const u8* save_path) {
             increment_recv_sequence(ctx);
             send_ack(ctx);
             increment_send_sequence(ctx);
+            continue;
         }
 
         else {
-            continue;
+            return;
         }
     }
 }
-
-void
-send_eof(kermit_context_t* ctx) {
-    NEW_PACKET(eof);
-    BUILD_PACKET_NO_DATA(ctx->send_seq, MSG_EOF, eof);
-    COPY_PACKET(eof, ctx->last_msg);
-    send_packet(ctx->socket_fd, eof);
-
-    debug_packet_header(eof);
-}
-
-void
-send_initialization(kermit_context_t* ctx) {
-    NEW_PACKET(init);
-    BUILD_PACKET_NO_DATA(ctx->send_seq, MSG_INITIALIZATION, init);
-    COPY_PACKET(init, ctx->last_msg);
-    send_packet(ctx->socket_fd, init);
-
-    debug_packet_header(init);
-}
-
 void
 handshake(kermit_context_t* ctx) {
     NEW_PACKET(msg);
     u8     attempt = 1;
-    time_t timeout = 2000;
+    time_t timeout = 10000;
     while (attempt <= MAX_RETRIES) {
         if (receive_packet(ctx->socket_fd, msg, timeout) == -1) {
             log_debug(
@@ -556,23 +556,37 @@ recv_expected(kermit_context_t* ctx, u8* expected, usize len, time_t timeout) {
     return 255; // Ver depois o que fazer aqui
 }
 
+/*
+ ***********************************************************
+ *                                                         *
+ *                        Depuração                        *
+ *                                                         *
+ ***********************************************************
+ */
+
 char*
 type_to_string(u8 type) {
     switch (type) {
-    case MSG_ACK:             return "MSG_ACK";
-    case MSG_NACK:            return "MSG_NACK";
-    case MSG_VISUALIZATION:   return "MSG_VISUALIZATION";
-    case MSG_INITIALIZATION:  return "MSG_INITIALIZATION";
-    case MSG_DATA:            return "MSG_DATA";
-    case MSG_FILE_TYPE_TEXT:  return "MSG_FILE_TEXT";
-    case MSG_FILE_TYPE_IMAGE: return "MSG_FILE_IMAGE";
-    case MSG_FILE_TYPE_VIDEO: return "MSG_FILE_VIDEO";
-    case MSG_MOVE_DOWN:       return "MSG_DOWN";
-    case MSG_MOVE_UP:         return "MSG_UP";
-    case MSG_MOVE_RIGHT:      return "MSG_RIGHT";
-    case MSG_MOVE_LEFT:       return "MSG_LEFT";
-    case MSG_EOF:             return "MSG_EOF";
-    default:                  return "Unknown";
+    case MSG_ACK:                 return "MSG_ACK";
+    case MSG_NACK:                return "MSG_NACK";
+    case MSG_VISUALIZATION:       return "MSG_VISUALIZATION";
+    case MSG_INITIALIZATION:      return "MSG_INITIALIZATION";
+    case MSG_DATA:                return "MSG_DATA";
+    case MSG_FILE_TYPE_TEXT:      return "MSG_FILE_TEXT";
+    case MSG_FILE_TYPE_IMAGE:     return "MSG_FILE_IMAGE";
+    case MSG_FILE_TYPE_VIDEO:     return "MSG_FILE_VIDEO";
+    case MSG_ERROR_WRITE:         return "MSG_ERROR_WRITE";
+    case MSG_ERROR_SPACE:         return "MSG_ERROR_SPACE";
+    case MSG_MOVE_DOWN:           return "MSG_DOWN";
+    case MSG_MOVE_UP:             return "MSG_UP";
+    case MSG_MOVE_RIGHT:          return "MSG_RIGHT";
+    case MSG_MOVE_LEFT:           return "MSG_LEFT";
+    case MSG_EOF:                 return "MSG_EOF";
+    case MSG_VISUALIZATION_START: return "MSG_VISUALIZATION_START";
+    case MSG_VISUALIZATION_END:   return "MSG_VISUALIZATION_END";
+    case MSG_PLAYER:              return "MSG_PLAYER";
+    case MSG_ENTITY:              return "MSG_ENTITY";
+    default:                      return "Unknown";
     }
 }
 

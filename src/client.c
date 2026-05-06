@@ -1,14 +1,13 @@
 #include "game.h"
 
-#include <stdio.h>
-
 int
 main(int argc, char* argv[]) {
     srand(time(NULL));
-    if (argc < 2) {
-        fprintf(stderr, "Usage: %s <interface name>", argv[0]);
-        return 1;
+    if (argc != 2) {
+        print_usage(argv[0]);
+        return EXIT_FAILURE;
     }
+
     kermit_context_t ctx;
     kermit_context_init(&ctx, argv[1]);
 
@@ -18,5 +17,5 @@ main(int argc, char* argv[]) {
     game_client_run(&ctx);
 
     kermit_context_destroy(&ctx);
-    return 0;
+    return EXIT_SUCCESS;
 }

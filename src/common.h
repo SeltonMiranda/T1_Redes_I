@@ -6,6 +6,8 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <sys/time.h>
 #include <sys/types.h>
 #include <termios.h>
@@ -98,6 +100,46 @@ timestamp() {
     return tp.tv_sec * 1000 + tp.tv_usec / 1000;
 }
 
+static inline bool
+has_enough_space(char* path, i64 file_size) {
+    struct statvfs fs;
+
+    if (statvfs(path, &fs) != 0) {
+        perror("statvfs");
+        return false;
+    }
+
+    u64 free_bytes = (u64) fs.f_bavail * fs.f_frsize;
+    fprintf(stderr, "free_bytes: %lu, file_size: %ld\n", free_bytes, file_size);
+
+    return free_bytes >= (u64) file_size;
+}
+
+static inline bool
+can_write(char* path) {
+    return access(path, W_OK) == 0;
+}
+
+static inline int64_t
+get_file_size(char* file_path) {
+    struct stat st;
+    if (stat(file_path, &st) == -1) {
+        log_panic("Erro ao obter o tamanho do arquivo: %s\n", file_path);
+    }
+    return st.st_size;
+}
+
+static inline void
+print_usage(char* program) {
+    fprintf(stderr,
+            "USAGE:\n"
+            "SERVER: ./%s <network_interface_name> [custom_map.csv]\n"
+            "CLIENT: ./%s <network_interface_name>\n",
+            program,
+            program);
+}
+
+/* Funções para operações matemáticas com vetores */
 static inline vec2_t
 vec2_add(vec2_t lhs, vec2_t rhs) {
     return (vec2_t) {

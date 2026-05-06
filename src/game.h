@@ -22,7 +22,7 @@ typedef struct map_t {
 typedef struct pellet_t {
     vec2_t position;
     bool   found;     /* Se já foi encontrado ou não */
-    char*  file_name; /* nome do arquivo da respectiva pastilha */
+    char*  file_path; /* nome do arquivo da respectiva pastilha */
 } pellet_t;
 
 typedef struct player_t {
