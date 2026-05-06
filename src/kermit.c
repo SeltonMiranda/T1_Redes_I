@@ -176,7 +176,7 @@ bool
 wait_ack_or_nack(kermit_context_t* ctx) {
     NEW_PACKET(msg);
     u8     attempt = 1;
-    time_t timeout = 10000; // em millisegundos
+    time_t timeout = 5000; // em millisegundos
 
     while (attempt <= MAX_RETRIES) {
         if (receive_packet(ctx->socket_fd, msg, timeout) == -1) {
@@ -219,6 +219,8 @@ wait_ack_or_nack(kermit_context_t* ctx) {
 
         log_debug("[wait_ack_or_nack] Recebido ACK");
         debug_packet_header(msg);
+        timeout = 5000; // resetando timeout para o próximo pacote
+        attempt = 1;     // resetando tentativas para o próximo pacote
         return true;
     }
 
@@ -457,7 +459,7 @@ receive_file(kermit_context_t* ctx, char* save_path) {
 
         else if (KERMIT_GET_TYPE(pkt) == MSG_DATA) {
             fwrite(KERMIT_GET_DATA(pkt), 1, KERMIT_GET_SIZE(pkt), file);
-            timeout = 10000; // resetando timeout para o próximo pacote
+            timeout = 5000; // resetando timeout para o próximo pacote
             attempt = 1;     // resetando tentativas para o próximo pacote
             increment_recv_sequence(ctx);
             send_ack(ctx);
@@ -474,7 +476,7 @@ void
 handshake(kermit_context_t* ctx) {
     NEW_PACKET(msg);
     u8     attempt = 1;
-    time_t timeout = 10000;
+    time_t timeout = 5000;
     while (attempt <= MAX_RETRIES) {
         if (receive_packet(ctx->socket_fd, msg, timeout) == -1) {
             log_debug(
