@@ -195,14 +195,22 @@ wait_ack_or_nack(kermit_context_t* ctx) {
         log_debug("[wait_ack_or_nack] Pacote recebido:");
         debug_packet_header(msg);
 
-        if (!is_crc_correct(msg)) { // não sei se aqui conta como uma tentativa,
-                                    // perguntar
+        if (!is_crc_correct(msg)) {
+            send_nack(ctx);
+            attempt++;
+            timeout *= 2;
             continue;
         }
 
-        // aqui também não sei se conta como tentativa
         if (KERMIT_GET_SEQ(msg) != ctx->recv_seq) {
-            continue;
+            if (KERMIT_GET_SEQ(msg) == ctx->recv_seq - 1) {
+                ctx->recv_seq = KERMIT_GET_SEQ(msg);
+                send_ack(ctx);
+            } else {
+                // Tratar erros para terminar execuçaõ do cliente e servidor
+                // (FIX)
+                log_panic("Sequencias se perderam");
+            }
         }
 
         if (KERMIT_GET_TYPE(msg) == MSG_NACK) {
@@ -220,7 +228,7 @@ wait_ack_or_nack(kermit_context_t* ctx) {
         log_debug("[wait_ack_or_nack] Recebido ACK");
         debug_packet_header(msg);
         timeout = 5000; // resetando timeout para o próximo pacote
-        attempt = 1;     // resetando tentativas para o próximo pacote
+        attempt = 1;    // resetando tentativas para o próximo pacote
         return true;
     }
 
@@ -304,7 +312,7 @@ send_file(kermit_context_t* ctx,
     COPY_PACKET(file_info, ctx->last_msg);
     send_packet(ctx->socket_fd, file_info);
     /* Aqui o server deveria verificar se recebeu um erro ack ou nack */
-    /* Lembrar de resolver isso depois */
+    /* Lembrar de resolver isso depois (FIX)*/
     if (!wait_ack_or_nack(ctx)) {
         fclose(file);
         return;
@@ -379,11 +387,20 @@ receive_file(kermit_context_t* ctx, char* save_path) {
 
         if (!is_crc_correct(pkt)) {
             send_nack(ctx);
+            attempt++;
+            timeout *= 2; // timeout com backoff exponencial
             continue;
         }
 
         if (KERMIT_GET_SEQ(pkt) != ctx->recv_seq) {
-            continue;
+            if (KERMIT_GET_SEQ(pkt) == ctx->recv_seq - 1) {
+                ctx->recv_seq = KERMIT_GET_SEQ(pkt);
+                send_ack(ctx);
+            } else {
+                // Tratar erros para terminar execuçaõ do cliente e servidor
+                // (FIX)
+                log_panic("Sequencias se perderam");
+            }
         }
 
         if (KERMIT_GET_TYPE(pkt) == MSG_NO_FILE) {
@@ -393,6 +410,7 @@ receive_file(kermit_context_t* ctx, char* save_path) {
             return;
         }
 
+        // (FIX)
         if (KERMIT_GET_TYPE(pkt) == MSG_EOF) {
             if (file != NULL) {
                 fclose(file);
@@ -416,9 +434,8 @@ receive_file(kermit_context_t* ctx, char* save_path) {
 
             if (!has_enough_space(save_path, atoll(file_size))) {
                 log_panic("Não há espaço suficiente para salvar o arquivo\n");
-                send_error(
-                        ctx,
-                        MSG_ERROR_SPACE); // perguntar se send_error espera ack
+                send_error(ctx,
+                           MSG_ERROR_SPACE); // (FIX)
                 return;
             }
 
@@ -460,7 +477,7 @@ receive_file(kermit_context_t* ctx, char* save_path) {
         else if (KERMIT_GET_TYPE(pkt) == MSG_DATA) {
             fwrite(KERMIT_GET_DATA(pkt), 1, KERMIT_GET_SIZE(pkt), file);
             timeout = 5000; // resetando timeout para o próximo pacote
-            attempt = 1;     // resetando tentativas para o próximo pacote
+            attempt = 1;    // resetando tentativas para o próximo pacote
             increment_recv_sequence(ctx);
             send_ack(ctx);
             increment_send_sequence(ctx);
@@ -491,6 +508,9 @@ handshake(kermit_context_t* ctx) {
         }
 
         if (!is_crc_correct(msg)) {
+            send_nack(ctx);
+            attempt++;
+            timeout *= 2;
             continue;
         }
 
@@ -541,11 +561,20 @@ recv_expected(kermit_context_t* ctx, u8* expected, usize len, time_t timeout) {
 
         if (!is_crc_correct(msg)) {
             send_nack(ctx);
+            attempt++;
+            timeout *= 2;
             continue;
         }
 
         if (KERMIT_GET_SEQ(msg) != ctx->recv_seq) {
-            continue;
+            if (KERMIT_GET_SEQ(msg) == ctx->recv_seq - 1) {
+                ctx->recv_seq = KERMIT_GET_SEQ(msg);
+                send_ack(ctx);
+            } else {
+                // Tratar erros para terminar execuçaõ do cliente e servidor
+                // (FIX)
+                log_panic("Sequencias se perderam");
+            }
         }
 
         u8 type = KERMIT_GET_TYPE(msg);
@@ -555,7 +584,7 @@ recv_expected(kermit_context_t* ctx, u8* expected, usize len, time_t timeout) {
             }
         }
     }
-    return 255; // Ver depois o que fazer aqui
+    return 255; // Ver depois o que fazer aqui (FIX)
 }
 
 /*

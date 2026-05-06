@@ -336,6 +336,8 @@ update_ghosts(map_t* map, ghost_t* ghosts) {
                 g->position = new_position;
             }
         }
+
+        // (FIX) Fantasma Verde
     }
 }
 
@@ -675,6 +677,8 @@ game_server_run(game_t* game) {
  * A função está enorme, há muito código repetido. Provavelmente dá para
  * enxugá-la.
  */
+
+// (FIX) mudar para MSG_INITIALIZATION
 void
 game_send_visualization(game_t* game) {
     kermit_context_t* ctx    = &game->ctx;
