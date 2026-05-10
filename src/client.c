@@ -11,9 +11,6 @@ main(int argc, char* argv[]) {
     kermit_context_t ctx;
     kermit_context_init(&ctx, argv[1]);
 
-    log_debug("[client] Esperando por INITIALIZATION...");
-    handshake(&ctx);
-
     game_client_run(&ctx);
 
     kermit_context_destroy(&ctx);

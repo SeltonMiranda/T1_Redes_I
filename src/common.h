@@ -36,8 +36,6 @@ typedef ssize_t  isize;
 
 typedef unsigned char uchar;
 
-typedef u8 kermit_message_t[36];
-
 /**
  * Vetor 2D.
  */
@@ -53,12 +51,17 @@ typedef enum {
 
 #define log_panic(...) log_display(LOG_PANIC, __FILE__, __LINE__, __VA_ARGS__)
 
-#ifdef DEBUG /* Use make debug para ativar essa flag.  */
-/* Modo de uso igual do printf().  */
+#ifdef DEBUG
+#ifdef SERVER_SIDE
 #define log_debug(...) log_display(LOG_DEBUG, __FILE__, __LINE__, __VA_ARGS__)
 #else
-#define log_debug(...)
-#endif // DEBUG
+#define log_debug(...) ((void) 0)
+#endif
+#else
+#define log_debug(...) ((void) 0)
+#endif
+
+#define MAX_RETRIES 7
 
 static const char* colors[] = {COLOR_GREEN, COLOR_RED};
 static const char* labels[] = {"DEBUG", "PANIC"};
@@ -110,8 +113,6 @@ has_enough_space(char* path, i64 file_size) {
     }
 
     u64 free_bytes = (u64) fs.f_bavail * fs.f_frsize;
-    fprintf(stderr, "free_bytes: %lu, file_size: %ld\n", free_bytes, file_size);
-
     return free_bytes >= (u64) file_size;
 }
 

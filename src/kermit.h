@@ -33,26 +33,26 @@
 #define MSG_TOTAL_SIZE (36)
 
 /* Tipos de mensagems */
-#define MSG_ACK                 (0)
-#define MSG_NACK                (1)
-#define MSG_VISUALIZATION       (2)
-#define MSG_INITIALIZATION      (3)
-#define MSG_DATA                (4)
-#define MSG_FILE_TYPE_TEXT      (5)
-#define MSG_FILE_TYPE_IMAGE     (6)
-#define MSG_FILE_TYPE_VIDEO     (7)
-#define MSG_MOVE_RIGHT          (10)
-#define MSG_MOVE_LEFT           (11)
-#define MSG_MOVE_UP             (12)
-#define MSG_MOVE_DOWN           (13)
-#define MSG_ERROR_WRITE         (14)
-#define MSG_ERROR_SPACE         (15)
-#define MSG_EOF                 (16)
-#define MSG_VISUALIZATION_START (17)
-#define MSG_VISUALIZATION_END   (18)
-#define MSG_PLAYER              (19)
-#define MSG_ENTITY              (20)
-#define MSG_NO_FILE             (21)
+#define MSG_ACK               (0)
+#define MSG_NACK              (1)
+#define MSG_VISUALIZATION     (2)
+#define MSG_INITIALIZATION    (3)
+#define MSG_DATA              (4)
+#define MSG_FILE_TYPE_TEXT    (5)
+#define MSG_FILE_TYPE_IMAGE   (6)
+#define MSG_FILE_TYPE_VIDEO   (7)
+#define MSG_MOVE_RIGHT        (10)
+#define MSG_MOVE_LEFT         (11)
+#define MSG_MOVE_UP           (12)
+#define MSG_MOVE_DOWN         (13)
+#define MSG_ERROR_WRITE       (14)
+#define MSG_ERROR_SPACE       (15)
+#define MSG_EOF               (16)
+#define MSG_VISUALIZATION_END (18)
+#define MSG_NO_FILE           (21)
+#define MSG_GAME_RUNNING      (22)
+#define MSG_GAME_OVER         (23)
+#define MSG_GAME_WIN          (24)
 
 /* Defines para pegar campos da mensagem */
 #define KERMIT_GET_START(pkt) (pkt[0])
@@ -70,6 +70,8 @@
 #define KERMIT_SET_CRC(pkt, crc)         (pkt[35] = crc & 0xFF)
 #define KERMIT_SET_DATA(pkt, data, size) (memcpy(pkt + 4, data, size))
 
+typedef u8 kermit_message_t[MSG_TOTAL_SIZE];
+
 /* Cria um novo pacote. */
 #define NEW_PACKET(name) kermit_message_t name = {0}
 
@@ -77,31 +79,33 @@
  * Defines para criar um pacote sem dados.
  * Seta os campos do pacote o qual é retornado em out.
  */
-#define BUILD_PACKET_NO_DATA(seq, type, out)              \
-    do {                                                  \
-        KERMIT_SET_START(out, KERMIT_MARK);               \
-        KERMIT_SET_SIZE(out, 0);                          \
-        KERMIT_SET_SEQ(out, seq);                         \
-        KERMIT_SET_TYPE(out, type);                       \
-        KERMIT_SET_CRC(out, crc8(out, sizeof(*out) - 1)); \
+#define BUILD_PACKET_NO_DATA(seq, type, out)                     \
+    do {                                                         \
+        KERMIT_SET_START(out, KERMIT_MARK);                      \
+        KERMIT_SET_SIZE(out, 0);                                 \
+        KERMIT_SET_SEQ(out, seq);                                \
+        KERMIT_SET_TYPE(out, type);                              \
+        KERMIT_SET_CRC(out, kermit_crc8(out, sizeof(*out) - 1)); \
     } while (0)
 
 /**
  * Defines para criar um pacote com dados.
  * Seta os campos do pacote o qual é retornado em out.
  */
-#define BUILD_PACKET_DATA(size, seq, type, data, out)     \
-    do {                                                  \
-        KERMIT_SET_START(out, KERMIT_MARK);               \
-        KERMIT_SET_SIZE(out, size);                       \
-        KERMIT_SET_SEQ(out, seq);                         \
-        KERMIT_SET_TYPE(out, type);                       \
-        KERMIT_SET_DATA(out, data, size);                 \
-        KERMIT_SET_CRC(out, crc8(out, sizeof(*out) - 1)); \
+#define BUILD_PACKET_DATA(size, seq, type, data, out)            \
+    do {                                                         \
+        KERMIT_SET_START(out, KERMIT_MARK);                      \
+        KERMIT_SET_SIZE(out, size);                              \
+        KERMIT_SET_SEQ(out, seq);                                \
+        KERMIT_SET_TYPE(out, type);                              \
+        KERMIT_SET_DATA(out, data, size);                        \
+        KERMIT_SET_CRC(out, kermit_crc8(out, sizeof(*out) - 1)); \
     } while (0)
 
 /* Use essa macro para copiar um pacote */
 #define COPY_PACKET(from, to) memcpy(to, from, MSG_TOTAL_SIZE)
+
+#define TYPE_ERROR (255)
 
 /**
  * Estrutura que representa um contexto que o protocolo está inserido.
@@ -117,80 +121,108 @@ typedef struct kermit_context_t {
     kermit_message_t last_msg;
 } kermit_context_t;
 
-/*
- ***********************************************************
- *                                                         *
- *                 funções públicas                        *
- *                                                         *
- ***********************************************************
- */
-
+/************************** Kermit Setup *********************************/
 void
 kermit_context_init(kermit_context_t* ctx, char* network_interface_name);
 
 void
 kermit_context_destroy(kermit_context_t* ctx);
 
-static inline void
-increment_send_sequence(kermit_context_t* ctx) {
-    ctx->send_seq = (ctx->send_seq + 1) % 32;
-}
+/*************************************************************************/
 
-static inline void
-increment_recv_sequence(kermit_context_t* ctx) {
-    ctx->recv_seq = (ctx->recv_seq + 1) % 32;
-}
-
-bool
-is_crc_correct(kermit_message_t msg);
-
-u8
-crc8(const void* mem, usize length);
+/*************** Funções de baixo nível **********************************/
+i32
+create_raw_socket(char* network_interface_name);
 
 isize
-send_packet(i32 socket_fd, const kermit_message_t pkt);
+kermit_send_packet(i32 socket_fd, const kermit_message_t pkt);
 
 isize
-receive_packet(i32 socket_fd, kermit_message_t pkt, time_t timeoutMillis);
-
-bool
-wait_ack_or_nack(kermit_context_t* ctx);
-
-void
-send_ack(kermit_context_t* ctx);
-
-void
-send_nack(kermit_context_t* ctx);
-
-void
-send_move(kermit_context_t* ctx, u8 direction);
-
-void
-send_eof(kermit_context_t* ctx);
-
-void
-send_initialization(kermit_context_t* ctx);
-
-void
-send_error(kermit_context_t* ctx, u8 error_type);
-
-void
-send_no_file(kermit_context_t* ctx);
-
-void
-send_file(kermit_context_t* ctx,
-          char*             file_path,
-          u8                file_type,
-          char*             file_name);
-
-void
-receive_file(kermit_context_t* ctx, char* save_path);
-
-void
-handshake(kermit_context_t* ctx);
+kermit_receive_packet(i32 socket_fd, kermit_message_t pkt, time_t timeoutMillis);
 
 u8
-recv_expected(kermit_context_t* ctx, u8* expected, usize len, time_t timeout);
+kermit_crc8(const void* mem, usize length);
+/*************************************************************************/
+
+/*************** Funções de alto nível ***********************************/
+void
+kermit_send_ack(kermit_context_t* ctx);
+
+void
+kermit_send_nack(kermit_context_t* ctx);
+
+void
+kermit_send_move(kermit_context_t* ctx, u8 direction);
+
+void
+kermit_send_eof(kermit_context_t* ctx);
+
+void
+kermit_send_initialization(kermit_context_t* ctx);
+
+void
+kermit_send_error(kermit_context_t* ctx, u8 error_type);
+
+void
+kermit_send_no_file(kermit_context_t* ctx);
+
+void
+kermit_send_game_over(kermit_context_t* ctx);
+
+void
+kermit_send_game_win(kermit_context_t* ctx);
+
+void
+kermit_send_game_running(kermit_context_t* ctx);
+
+void
+kermit_increment_send_sequence(kermit_context_t* ctx);
+
+void
+kermit_increment_recv_sequence(kermit_context_t* ctx);
+
+bool
+kermit_is_crc_correct(kermit_message_t msg);
+
+/**
+ * @brief Espera por um ACK/NACK/ERROR. ATENÇÃO: Caso receba um ACK, a função incrementa a
+ * sequência de recebimento (recv_seq) e de envio (send_seq). O chamador não precisa chamar
+ * por kermit_increment_send_sequence(). Caso receba um NACK, reenvia a última mensagem. Caso
+ * receba um ERROR, termina o programa.
+ *
+ * @param ctx Contexto do protocolo.
+ */
+void
+kermit_wait_ack_nack_error(kermit_context_t* ctx);
+
+/**
+ * @brief Espera para receber determinados tipos de mensagens definidos pelo chamador.
+ *
+ * @param ctx Contexto do protocolo.
+ * @param expected Array de tipos de mensagens
+ * @param len Tamanho do array.
+ * @param timeout Tempo para timeout.
+ * @return Um dos tipos de mensagens determinados pelo chamador ou TYPE_ERROR, se não for nenhum.
+ */
+u8
+kermit_recv_expected(kermit_context_t* ctx, u8* expected, usize len, time_t timeout);
+
+/**
+ * @brief Confirma o recebimento de uma mensagem e envia ACK.
+ *
+ * @param ctx Contexto do protocolo.
+ */
+void
+kermit_confirm_message_received(kermit_context_t* ctx);
+/*************************************************************************/
+
+/************************ Transferência de Arquivos **********************/
+void
+kermit_send_file(kermit_context_t* ctx, char* file_path, u8 file_ttype, char* file_name);
+
+void
+kermit_receive_file(kermit_context_t* ctx, char* save_path);
+/*************************************************************************/
 
 /*
  ***********************************************************
@@ -199,6 +231,23 @@ recv_expected(kermit_context_t* ctx, u8* expected, usize len, time_t timeout);
  *                                                         *
  ***********************************************************
  */
+
+// #ifdef DEBUG
+// #ifdef SERVER_SIDE
+// #define DEBUG_PACKET_HEADER(pkt) debug_packet_header(pkt)
+// #else
+// #define DEBUG_PACKET_HEADER(pkt) ((void) 0)
+// #endif
+
+#ifdef DEBUG
+#ifdef SERVER_SIDE
+#define DEBUG_PACKET_HEADER(pkt) debug_packet_header(pkt)
+#else
+#define DEBUG_PACKET_HEADER(pkt) ((void) 0)
+#endif
+#else
+#define DEBUG_PACKET_HEADER(pkt) ((void) 0)
+#endif
 
 char*
 type_to_string(u8 type);
