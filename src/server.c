@@ -1,47 +1,19 @@
-#include "kermit.h"
-#include <stdio.h>
+#include "game.h"
 
 int
 main(int argc, char* argv[]) {
     if (argc < 2) {
-        fprintf(stderr, "Usage: %s <interface name>", argv[0]);
-        return 1;
+        print_usage(argv[0]);
+        return EXIT_FAILURE;
     }
-    kermit_context_t ctx = {0};
-    kermit_context_init(&ctx, argv[1]);
 
-    /* Aqui deve ser um loop será? */
-    send_initialization(&ctx);
-    wait_ack_or_nack(&ctx);
-    increment_send_sequence(&ctx);
+    game_t game                 = {0};
+    game.network_interface_name = argv[1];
+    game.file_map               = argv[2] ? argv[2] : DEFAULT_MAP;
 
-    NEW_PACKET(msg);
-    time_t timeout = 2000;
-    while (1) {
-        if (receive_packet(ctx.socket_fd, msg, timeout) < 0) {
-            continue;
-        }
+    game_init(&game);
+    game_server_run(&game);
+    game_destroy(&game);
 
-        if (!is_crc_correct(msg)) {
-            send_nack(&ctx);
-            continue;
-        }
-
-        if (KERMIT_GET_SEQ(msg) != ctx.recv_seq) {
-            continue;
-        }
-
-        if (KERMIT_GET_TYPE(msg) < 10 || KERMIT_GET_TYPE(msg) > 13) {
-            continue;
-        }
-        ctx.recv_seq = (ctx.recv_seq + 1) % 32;
-        send_ack(&ctx);
-        ctx.send_seq = (ctx.send_seq + 1) % 32;
-
-        log_debug("[server receive] Recebido move %s",
-                  type_to_string(KERMIT_GET_TYPE(msg)));
-        debug_packet_header(msg);
-    }
-    kermit_context_destroy(&ctx);
-    return 0;
+    return EXIT_SUCCESS;
 }
