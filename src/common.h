@@ -50,18 +50,9 @@ typedef enum {
 } LogLevel;
 
 #define log_panic(...) log_display(LOG_PANIC, __FILE__, __LINE__, __VA_ARGS__)
-
-#ifdef DEBUG
-#ifdef SERVER_SIDE
 #define log_debug(...) log_display(LOG_DEBUG, __FILE__, __LINE__, __VA_ARGS__)
-#else
-#define log_debug(...) ((void) 0)
-#endif
-#else
-#define log_debug(...) ((void) 0)
-#endif
 
-#define MAX_RETRIES 7
+#define MAX_RETRIES 10
 
 static const char* colors[] = {COLOR_GREEN, COLOR_RED};
 static const char* labels[] = {"DEBUG", "PANIC"};

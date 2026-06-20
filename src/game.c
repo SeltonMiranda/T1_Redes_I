@@ -337,8 +337,6 @@ game_client_run(kermit_context_t* ctx) {
         kermit_send_move(ctx, movement);
         kermit_wait_ack_nack_error(ctx);
 
-        log_debug("Enviando mensagem: (%s) para o servidor", type_to_string(movement));
-
         kermit_receive_file(ctx, "assets/recebidos/");
         game_recv_visualization(ctx, &buf);
         game_render(&buf);
@@ -365,7 +363,7 @@ game_server_run(game_t* game) {
     u8    expected[] = {MSG_MOVE_UP, MSG_MOVE_DOWN, MSG_MOVE_LEFT, MSG_MOVE_RIGHT};
     usize len        = ARRAY_LENGTH(expected);
 
-    time_t timeout   = 5000;
+    time_t timeout   = TIMEOUT_MS;
     bool   found_all = false;
 
     game_send_initialization(game);
@@ -375,7 +373,7 @@ game_server_run(game_t* game) {
     // #endif
 
     while (1) {
-        u8 move = kermit_recv_expected(ctx, expected, len, timeout);
+        u8 move = kermit_recv_expected(ctx, expected, len, timeout * 100);
 
         update_player(map, player, move);
         update_ghosts(map, ghosts);
@@ -388,7 +386,7 @@ game_server_run(game_t* game) {
         found_all = found_all_pellets(player, pellets, ctx);
         game_send_state(ctx, collided, found_all);
 
-        if (collided) {
+        if (collided || found_all) {
             break;
         }
 
@@ -660,8 +658,8 @@ game_send_visualization(game_t* game) {
                 BUILD_PACKET_DATA(MSG_DATA_SIZE, ctx->send_seq, MSG_VISUALIZATION, data, msg);
                 COPY_PACKET(msg, game->ctx.last_msg);
 
-                log_debug("[game_send_visualization] Enviando pacote VISUALIZATION:");
-                DEBUG_PACKET_HEADER(msg);
+                log_debug("[Server] Enviando MSG_VISUALIZATION");
+                debug_packet_header(msg);
 
                 kermit_send_packet(game->ctx.socket_fd, msg);
                 kermit_wait_ack_nack_error(&game->ctx);
@@ -675,8 +673,8 @@ game_send_visualization(game_t* game) {
         BUILD_PACKET_DATA(data_len, ctx->send_seq, MSG_VISUALIZATION, data, msg);
         COPY_PACKET(msg, game->ctx.last_msg);
 
-        log_debug("[game_send_visualization] Enviando pacote VISUALIZATION:");
-        DEBUG_PACKET_HEADER(msg);
+        log_debug("[Server] Enviando MSG_VISUALIZATION");
+        debug_packet_header(msg);
 
         kermit_send_packet(game->ctx.socket_fd, msg);
         kermit_wait_ack_nack_error(&game->ctx);
@@ -690,8 +688,8 @@ game_send_visualization(game_t* game) {
     BUILD_PACKET_DATA(2, ctx->send_seq, MSG_VISUALIZATION_END, data, msg);
     COPY_PACKET(msg, ctx->last_msg);
 
-    log_debug("[game_send_visualization] Enviando pacote VISUALIZATION_END:");
-    DEBUG_PACKET_HEADER(msg);
+    log_debug("[Server] Enviando MSG_VISUALIZATION_END");
+    debug_packet_header(msg);
 
     kermit_send_packet(ctx->socket_fd, msg);
     kermit_wait_ack_nack_error(ctx);
@@ -765,8 +763,8 @@ game_send_initialization(game_t* game) {
     BUILD_PACKET_DATA(13, game->ctx.send_seq, MSG_INITIALIZATION, data, msg);
     COPY_PACKET(msg, game->ctx.last_msg);
 
-    log_debug("[game_send_initialization] Enviando INITIALIZATION...");
-    DEBUG_PACKET_HEADER(msg);
+    log_debug("[Server] Enviado MSG_INITIALIZATION");
+    debug_packet_header(msg);
 
     kermit_send_packet(game->ctx.socket_fd, msg);
     kermit_wait_ack_nack_error(&game->ctx);
@@ -776,7 +774,7 @@ void
 game_recv_visualization(kermit_context_t* ctx, render_buffer_t* buf) {
     NEW_PACKET(msg);
     bool   done       = false;
-    time_t timeout    = 5000;
+    time_t timeout    = TIMEOUT_MS;
     usize  tile_count = 0;
 
     while (!done) {
@@ -791,6 +789,10 @@ game_recv_visualization(kermit_context_t* ctx, render_buffer_t* buf) {
         if (KERMIT_GET_SEQ(msg) != ctx->recv_seq) {
             continue;
         }
+
+        // log_debug("[Client] Recebido MSG_VISUALIZATION | MSG_VISUALIZATION_END");
+        // debug_packet_header(msg);
+
         kermit_confirm_message_received(ctx);
 
         u8  type = KERMIT_GET_TYPE(msg);
@@ -819,8 +821,9 @@ game_state_t
 game_receive_state(kermit_context_t* ctx) {
     u8     expected[] = {MSG_GAME_OVER, MSG_GAME_RUNNING, MSG_GAME_WIN};
     usize  len        = ARRAY_LENGTH(expected);
-    time_t timeout    = 5000;
+    time_t timeout    = TIMEOUT_MS;
 
+    // log_debug("[Client] Recebido MSG_GAME_STATE");
     u8 type = kermit_recv_expected(ctx, expected, len, timeout);
     if (type == TYPE_ERROR) {
         log_panic("[game_receive_state] Estado do jogo não recebido");
@@ -839,7 +842,7 @@ game_receive_initialization(kermit_context_t* ctx, render_buffer_t* buffer) {
     log_debug("[client] Esperando por INITIALIZATION...");
 
     u8     attempt = 1;
-    time_t timeout = 5000;
+    time_t timeout = TIMEOUT_MS;
     NEW_PACKET(msg);
 
     while (attempt <= MAX_RETRIES) {
@@ -861,6 +864,9 @@ game_receive_initialization(kermit_context_t* ctx, render_buffer_t* buffer) {
         if (KERMIT_GET_TYPE(msg) != MSG_INITIALIZATION) {
             continue;
         }
+        // log_debug("[client] recebido INITIALIZATION");
+        // debug_packet_header(msg);
+
         kermit_confirm_message_received(ctx);
         break;
     }

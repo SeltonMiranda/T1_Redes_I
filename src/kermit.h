@@ -79,33 +79,35 @@ typedef u8 kermit_message_t[MSG_TOTAL_SIZE];
  * Defines para criar um pacote sem dados.
  * Seta os campos do pacote o qual é retornado em out.
  */
-#define BUILD_PACKET_NO_DATA(seq, type, out)                     \
-    do {                                                         \
-        KERMIT_SET_START(out, KERMIT_MARK);                      \
-        KERMIT_SET_SIZE(out, 0);                                 \
-        KERMIT_SET_SEQ(out, seq);                                \
-        KERMIT_SET_TYPE(out, type);                              \
-        KERMIT_SET_CRC(out, kermit_crc8(out, sizeof(*out) - 1)); \
+#define BUILD_PACKET_NO_DATA(seq, type, out)      \
+    do {                                          \
+        KERMIT_SET_START(out, KERMIT_MARK);       \
+        KERMIT_SET_SIZE(out, 0);                  \
+        KERMIT_SET_SEQ(out, seq);                 \
+        KERMIT_SET_TYPE(out, type);               \
+        KERMIT_SET_CRC(out, kermit_crc8(out, 4)); \
     } while (0)
 
 /**
  * Defines para criar um pacote com dados.
  * Seta os campos do pacote o qual é retornado em out.
  */
-#define BUILD_PACKET_DATA(size, seq, type, data, out)            \
-    do {                                                         \
-        KERMIT_SET_START(out, KERMIT_MARK);                      \
-        KERMIT_SET_SIZE(out, size);                              \
-        KERMIT_SET_SEQ(out, seq);                                \
-        KERMIT_SET_TYPE(out, type);                              \
-        KERMIT_SET_DATA(out, data, size);                        \
-        KERMIT_SET_CRC(out, kermit_crc8(out, sizeof(*out) - 1)); \
+#define BUILD_PACKET_DATA(size, seq, type, data, out)      \
+    do {                                                   \
+        KERMIT_SET_START(out, KERMIT_MARK);                \
+        KERMIT_SET_SIZE(out, size);                        \
+        KERMIT_SET_SEQ(out, seq);                          \
+        KERMIT_SET_TYPE(out, type);                        \
+        KERMIT_SET_DATA(out, data, size);                  \
+        KERMIT_SET_CRC(out, kermit_crc8(out, 4 + (size))); \
     } while (0)
 
 /* Use essa macro para copiar um pacote */
 #define COPY_PACKET(from, to) memcpy(to, from, MSG_TOTAL_SIZE)
 
 #define TYPE_ERROR (255)
+
+#define TIMEOUT_MS (50)
 
 /**
  * Estrutura que representa um contexto que o protocolo está inserido.
@@ -135,7 +137,7 @@ i32
 create_raw_socket(char* network_interface_name);
 
 isize
-kermit_send_packet(i32 socket_fd, const kermit_message_t pkt);
+kermit_send_packet(i32 socket_fd, kermit_message_t pkt);
 
 isize
 kermit_receive_packet(i32 socket_fd, kermit_message_t pkt, time_t timeoutMillis);
@@ -231,23 +233,6 @@ kermit_receive_file(kermit_context_t* ctx, char* save_path);
  *                                                         *
  ***********************************************************
  */
-
-// #ifdef DEBUG
-// #ifdef SERVER_SIDE
-// #define DEBUG_PACKET_HEADER(pkt) debug_packet_header(pkt)
-// #else
-// #define DEBUG_PACKET_HEADER(pkt) ((void) 0)
-// #endif
-
-#ifdef DEBUG
-#ifdef SERVER_SIDE
-#define DEBUG_PACKET_HEADER(pkt) debug_packet_header(pkt)
-#else
-#define DEBUG_PACKET_HEADER(pkt) ((void) 0)
-#endif
-#else
-#define DEBUG_PACKET_HEADER(pkt) ((void) 0)
-#endif
 
 char*
 type_to_string(u8 type);

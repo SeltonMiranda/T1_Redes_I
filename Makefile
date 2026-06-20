@@ -2,7 +2,7 @@ CFLAGS = -Wall -Wextra -Werror -pedantic --std=c99 \
          -Wno-packed-bitfield-compat \
          -Wno-unused-function \
          -Wno-unused-parameter
-SERVER_FLAGS = -DDEBUG -DSERVER_SIDE
+SERVER_FLAGS = -DSERVER
 BUILD_DIR = build
 BIN_DIR = bin
 SRC_DIR = src
@@ -15,11 +15,11 @@ COMMON_SRC          = $(filter-out $(SRC_DIR)/client.c $(SRC_DIR)/server.c, $(AL
 COMMON_OBJS_CLIENT  = $(patsubst $(SRC_DIR)/%.c, $(BUILD_DIR)/client/%.o, $(COMMON_SRC))
 COMMON_OBJS_SERVER  = $(patsubst $(SRC_DIR)/%.c, $(BUILD_DIR)/server/%.o, $(COMMON_SRC))
 
-NOME_ENTREGA = GRR20235686-GRR20235688
+NOME_ENTREGA = GRR20235686_GRR20235688
 
 .PHONY: all clean debug format server client entrega
 
-all: format $(CLIENT) $(SERVER)
+all: $(CLIENT) $(SERVER)
 
 $(CLIENT): $(BUILD_DIR)/client/client.o $(COMMON_OBJS_CLIENT)
 	@mkdir -p $(BIN_DIR)
