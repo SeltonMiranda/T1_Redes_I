@@ -8,7 +8,7 @@
 #include <unistd.h>
 
 #define KB(x)          (x * 1024)
-#define CRC_INIT_VALUE (0xFF) /* Valor inicial do crc. */
+#define CRC_INIT_VALUE (0x00) /* Valor inicial do crc. */
 
 /* Define para o tamanho do bucket usado como buffer para arquivos grandes*/
 #define BUCKET_SIZE (KB(32))
@@ -70,7 +70,7 @@ is_file(u8 type) {
 
 static bool
 is_duplicate_sequence(u8 expected, u8 received) {
-    return ((expected - 1) % 32) == received;
+    return received == ((expected + 63) % 64);
 }
 
 static bool
@@ -131,7 +131,7 @@ create_raw_socket(char* network_interface_name) {
 
 /*************** Funções de baixo nível **********************************/
 isize
-kermit_send_packet(i32 socket_fd, const kermit_message_t pkt) {
+kermit_send_packet(i32 socket_fd, kermit_message_t pkt) {
     u8    buf[MSG_TOTAL_SIZE * 2];
     usize sendi = 0;
 
@@ -203,8 +203,10 @@ kermit_send_ack(kermit_context_t* ctx) {
     BUILD_PACKET_NO_DATA(ctx->send_seq, MSG_ACK, ack);
     kermit_send_packet(ctx->socket_fd, ack);
 
-    log_debug("[kermit_send_ack] Enviando pacote ACK:");
-    DEBUG_PACKET_HEADER(ack);
+#ifdef SERVER
+    log_debug("Enviando ACK");
+    debug_packet_header(ack);
+#endif
 }
 
 void
@@ -220,6 +222,9 @@ kermit_send_move(kermit_context_t* ctx, u8 direction) {
     BUILD_PACKET_NO_DATA(ctx->send_seq, direction, move);
     COPY_PACKET(move, ctx->last_msg);
     kermit_send_packet(ctx->socket_fd, move);
+
+    // log_debug("[client] enviando MOVE");
+    // debug_packet_header(move);
 }
 
 void
@@ -229,8 +234,8 @@ kermit_send_eof(kermit_context_t* ctx) {
     COPY_PACKET(eof, ctx->last_msg);
     kermit_send_packet(ctx->socket_fd, eof);
 
-    log_debug("[kermit_send_eof] Enviando pacote:");
-    DEBUG_PACKET_HEADER(eof);
+    log_debug("Enviando MSG_EOF");
+    debug_packet_header(eof);
 }
 
 void
@@ -239,9 +244,6 @@ kermit_send_initialization(kermit_context_t* ctx) {
     BUILD_PACKET_NO_DATA(ctx->send_seq, MSG_INITIALIZATION, init);
     COPY_PACKET(init, ctx->last_msg);
     kermit_send_packet(ctx->socket_fd, init);
-
-    log_debug("[kermit_send_initialization] Enviando pacote:");
-    DEBUG_PACKET_HEADER(init);
 }
 
 void
@@ -259,8 +261,8 @@ kermit_send_no_file(kermit_context_t* ctx) {
     COPY_PACKET(no_file, ctx->last_msg);
     kermit_send_packet(ctx->socket_fd, no_file);
 
-    log_debug("[kermit_send_no_file] Enviando pacote:");
-    DEBUG_PACKET_HEADER(no_file);
+    log_debug("[Server] Enviando MSG_NO_FILE");
+    debug_packet_header(no_file);
 }
 
 void
@@ -270,8 +272,8 @@ kermit_send_game_over(kermit_context_t* ctx) {
     COPY_PACKET(msg, ctx->last_msg);
     kermit_send_packet(ctx->socket_fd, msg);
 
-    log_debug("[kermit_send_game_over] Enviando pacote:");
-    DEBUG_PACKET_HEADER(msg);
+    log_debug("[Server] Enviando MSG_GAME_OVER");
+    debug_packet_header(msg);
 }
 
 void
@@ -281,8 +283,8 @@ kermit_send_game_win(kermit_context_t* ctx) {
     COPY_PACKET(msg, ctx->last_msg);
     kermit_send_packet(ctx->socket_fd, msg);
 
-    log_debug("[kermit_send_game_win] Enviando pacote:");
-    DEBUG_PACKET_HEADER(msg);
+    log_debug("[Server] Enviando MSG_GAME_WIN");
+    debug_packet_header(msg);
 }
 
 void
@@ -292,30 +294,31 @@ kermit_send_game_running(kermit_context_t* ctx) {
     COPY_PACKET(msg, ctx->last_msg);
     kermit_send_packet(ctx->socket_fd, msg);
 
-    log_debug("[kermit_send_game_running] Enviando pacote:");
-    DEBUG_PACKET_HEADER(msg);
+    log_debug("[Server] Enviando MSG_GAME_RUNNING");
+    debug_packet_header(msg);
 }
 
 void
 kermit_increment_send_sequence(kermit_context_t* ctx) {
-    ctx->send_seq = (ctx->send_seq + 1) % 32;
+    ctx->send_seq = (ctx->send_seq + 1) % 64;
 }
 
 void
 kermit_increment_recv_sequence(kermit_context_t* ctx) {
-    ctx->recv_seq = (ctx->recv_seq + 1) % 32;
+    ctx->recv_seq = (ctx->recv_seq + 1) % 64;
 }
 
 bool
 kermit_is_crc_correct(kermit_message_t msg) {
-    return kermit_crc8(msg, sizeof(*msg) - 1) == KERMIT_GET_CRC(msg);
+    u8 size = KERMIT_GET_SIZE(msg);
+    return kermit_crc8(msg, 4 + size) == KERMIT_GET_CRC(msg);
 }
 
 void
 kermit_wait_ack_nack_error(kermit_context_t* ctx) {
     NEW_PACKET(msg);
     u8     attempt = 1;
-    time_t timeout = 5000; // em millisegundos
+    time_t timeout = TIMEOUT_MS; // em millisegundos
 
     while (attempt <= MAX_RETRIES) {
         if (kermit_receive_packet(ctx->socket_fd, msg, timeout) == -1) {
@@ -324,7 +327,6 @@ kermit_wait_ack_nack_error(kermit_context_t* ctx) {
                       attempt,
                       MAX_RETRIES,
                       timeout);
-            debug_packet_header(ctx->last_msg);
             kermit_send_packet(ctx->socket_fd, ctx->last_msg);
             attempt++;
             timeout *= 2; // timeout com backoff exponencial
@@ -347,7 +349,6 @@ kermit_wait_ack_nack_error(kermit_context_t* ctx) {
         u8 type = KERMIT_GET_TYPE(msg);
         if (KERMIT_GET_TYPE(msg) == MSG_NACK) {
             log_debug("[kermit_wait_ack_nack_error] Recebido NACK\n");
-            debug_packet_header(msg);
             kermit_send_packet(ctx->socket_fd, ctx->last_msg);
             continue;
         }
@@ -362,8 +363,10 @@ kermit_wait_ack_nack_error(kermit_context_t* ctx) {
             continue;
         }
 
-        log_debug("[kermit_wait_ack_nack_error] Recebido ACK");
+#ifdef SERVER
+        log_debug("Recebido ACK");
         debug_packet_header(msg);
+#endif
 
         /* Veio ack passa para próxima sequência */
         kermit_increment_recv_sequence(ctx);
@@ -409,8 +412,10 @@ kermit_recv_expected(kermit_context_t* ctx, u8* expected, usize len, time_t time
         u8 type = KERMIT_GET_TYPE(msg);
         for (usize i = 0; i < len; i++) {
             if (type == expected[i]) {
-                log_debug("[recv_expected] Recebido pacote:");
-                DEBUG_PACKET_HEADER(msg);
+#ifdef SERVER
+                log_debug("Recebido mensagem:");
+                debug_packet_header(msg);
+#endif
                 kermit_confirm_message_received(ctx);
                 return type;
             }
@@ -444,8 +449,8 @@ kermit_send_file(kermit_context_t* ctx, char* file_path, u8 file_type, char* fil
     BUILD_PACKET_DATA(data_size, ctx->send_seq, file_type, data, file_info);
     COPY_PACKET(file_info, ctx->last_msg);
 
-    log_debug("[kermit_send_file] Enviando arquivo %s com tamanho %ld:", file_name, file_size);
-    DEBUG_PACKET_HEADER(file_info);
+    log_debug("[Server] Enviado MSG_FILE_TYPE_*");
+    debug_packet_header(file_info);
 
     kermit_send_packet(ctx->socket_fd, file_info);
     kermit_wait_ack_nack_error(ctx);
@@ -464,7 +469,7 @@ kermit_send_file(kermit_context_t* ctx, char* file_path, u8 file_type, char* fil
             BUILD_PACKET_DATA(chunk_size, ctx->send_seq, MSG_DATA, bucket + offset, pkt);
             COPY_PACKET(pkt, ctx->last_msg);
 
-            log_debug("[kermit_send_file] Pacote de dados enviado:");
+            log_debug("[Server] Enviando MSG_DATA");
             debug_packet_header(pkt);
 
             kermit_send_packet(ctx->socket_fd, pkt);
@@ -476,6 +481,7 @@ kermit_send_file(kermit_context_t* ctx, char* file_path, u8 file_type, char* fil
 
     kermit_send_eof(ctx);
     kermit_wait_ack_nack_error(ctx);
+
     fclose(file);
 }
 
@@ -483,7 +489,7 @@ void
 kermit_receive_file(kermit_context_t* ctx, char* save_path) {
     FILE*  file           = NULL;
     char   file_path[256] = {0};
-    time_t timeout        = 5000; // em millisegundos
+    time_t timeout        = TIMEOUT_MS; // em millisegundos
     u8     attempt        = 1;
     NEW_PACKET(pkt);
 
@@ -517,11 +523,17 @@ kermit_receive_file(kermit_context_t* ctx, char* save_path) {
 
         u8 type = KERMIT_GET_TYPE(pkt);
         if (type == MSG_NO_FILE) {
+            // log_debug("[Client] Recebido MSG_NO_FILE");
+            // debug_packet_header(pkt);
+
             kermit_confirm_message_received(ctx);
             return;
         }
 
         if (type == MSG_EOF) {
+            // log_debug("[client] Recebido MSG_EOF");
+            // debug_packet_header(pkt);
+
             kermit_confirm_message_received(ctx);
             if (file != NULL) {
                 fclose(file);
@@ -532,6 +544,9 @@ kermit_receive_file(kermit_context_t* ctx, char* save_path) {
         }
 
         if (is_file(type)) {
+            // log_debug("[Client] Recebido MSG_FILE_TYPE");
+            // debug_packet_header(pkt);
+
             kermit_confirm_message_received(ctx);
 
             char data[MSG_DATA_SIZE] = {0};
@@ -567,17 +582,20 @@ kermit_receive_file(kermit_context_t* ctx, char* save_path) {
             }
 
             /* Resetando para o próximo pacote */
-            timeout = 5000;
+            timeout = TIMEOUT_MS;
             attempt = 1;
             continue;
         }
 
         if (type == MSG_DATA) {
+            // log_debug("[Client] Recebido MSG_DATA");
+            // debug_packet_header(pkt);
+
             kermit_confirm_message_received(ctx);
             fwrite(KERMIT_GET_DATA(pkt), 1, KERMIT_GET_SIZE(pkt), file);
 
             /* Resetando para o próximo pacote */
-            timeout = 5000;
+            timeout = TIMEOUT_MS;
             attempt = 1;
             continue;
         }
@@ -625,24 +643,24 @@ type_to_string(u8 type) {
 
 void
 debug_packet_header(kermit_message_t pkt) {
-    // fprintf(stderr,
-    //         "\npacote->[seq=%" PRIu8 " type=%s size=%" PRIu8 " crc=0x%02X]\n\n",
-    //         KERMIT_GET_SEQ(pkt),
-    //         type_to_string(KERMIT_GET_TYPE(pkt)),
-    //         KERMIT_GET_SIZE(pkt),
-    //         KERMIT_GET_CRC(pkt));
     fprintf(stderr,
-            "Packet Header:\n"
-            "Start: %" PRIu8 "\n"
-            "Size: %" PRIu8 "\n"
-            "Seq: %" PRIu8 "\n"
-            "type: %s\n"
-            "CRC: %" PRIu8 "\n",
-            KERMIT_GET_START(pkt),
-            KERMIT_GET_SIZE(pkt),
+            "\npacote->[seq=%" PRIu8 " type=%s size=%" PRIu8 " crc=0x%02X]\n\n",
             KERMIT_GET_SEQ(pkt),
             type_to_string(KERMIT_GET_TYPE(pkt)),
+            KERMIT_GET_SIZE(pkt),
             KERMIT_GET_CRC(pkt));
+    // fprintf(stderr,
+    //         "Packet Header:\n"
+    //         "Start: %" PRIu8 "\n"
+    //         "Size: %" PRIu8 "\n"
+    //         "Seq: %" PRIu8 "\n"
+    //         "type: %s\n"
+    //         "CRC: %" PRIu8 "\n",
+    //         KERMIT_GET_START(pkt),
+    //         KERMIT_GET_SIZE(pkt),
+    //         KERMIT_GET_SEQ(pkt),
+    //         type_to_string(KERMIT_GET_TYPE(pkt)),
+    //         KERMIT_GET_CRC(pkt));
 }
 
 void
